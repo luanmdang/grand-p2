@@ -55,6 +55,7 @@ struct DryVoiceSettings
     float modWheel = 0.0f;
     float modWheelCutoffAmount = 0.0f;
     float velocityAmpAmount = std::numeric_limits<float>::quiet_NaN();
+    float oscillator2AudioCutoffAmount = 0.0f;
     float filterKeyTracking = 0.5f;
     juce::ADSR::Parameters filterEnvelope { 0.02f, 0.18f, 0.0f, 0.25f };
     juce::ADSR::Parameters ampEnvelope { 0.01f, 0.12f, 0.8f, 0.3f };

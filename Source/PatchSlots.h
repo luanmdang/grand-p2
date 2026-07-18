@@ -54,6 +54,8 @@ float compileModWheelCutoffAmount(
     std::span<const PatchSlot, PatchSlotBank::maximumSlots> slots) noexcept;
 float compileVelocityAmpAmount(
     std::span<const PatchSlot, PatchSlotBank::maximumSlots> slots) noexcept;
+float compileOscillator2AudioCutoffAmount(
+    std::span<const PatchSlot, PatchSlotBank::maximumSlots> slots) noexcept;
 
 class AtomicPatchRouteSnapshot
 {

@@ -233,6 +233,19 @@ float compileVelocityAmpAmount(
     return amount;
 }
 
+float compileOscillator2AudioCutoffAmount(
+    std::span<const PatchSlot, PatchSlotBank::maximumSlots> slots) noexcept
+{
+    auto amount = 0.0f;
+
+    for (const auto& slot : slots)
+        if (slot.active && slot.source == PatchPortId::oscillator2Audio
+            && slot.destination == PatchPortId::filterCutoff)
+            amount += slot.amount;
+
+    return juce::jlimit(-1.0f, 1.0f, amount);
+}
+
 AtomicPatchRouteSnapshot::AtomicPatchRouteSnapshot() noexcept
 {
     static_assert(std::atomic<std::uint64_t>::is_always_lock_free,

@@ -298,6 +298,58 @@ void testPerVoiceVelocityPatchRoute()
             "Per-voice velocity patch did not replace amplifier level");
 }
 
+void testAudioRateOscillatorPatchRoute()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+    const auto renderAudioRate = [](bool enablePatch)
+    {
+        gp2::PluginProcessor processor;
+        processor.prepareToPlay(sampleRate, blockSize);
+        setParameter(processor, gp2::parameter::outputGainDb, 0.0f);
+        setParameter(processor, gp2::parameter::osc1Waveform, 1.0f);
+        setParameter(processor, gp2::parameter::osc1LevelDb, -3.0f);
+        setParameter(processor, gp2::parameter::osc2Waveform, 2.0f);
+        setParameter(processor, gp2::parameter::osc2LevelDb, -12.0f);
+        setParameter(processor, gp2::parameter::osc2Semitone, 7.0f);
+        setParameter(processor, gp2::parameter::filterCutoffHz, 600.0f);
+        setParameter(processor, gp2::parameter::filterEnvelopeAmount, 0.0f);
+        setParameter(processor, gp2::parameter::filterKeyTracking, 0.0f);
+        setParameter(processor, gp2::parameter::ampAttackSeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampDecaySeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampSustain, 1.0f);
+
+        if (enablePatch)
+        {
+            const gp2::PatchSlot patch { true,
+                                         gp2::PatchPortId::oscillator2Audio,
+                                         gp2::PatchPortId::filterCutoff,
+                                         1.0f,
+                                         gp2::PatchConnectionMode::additive };
+            require(processor.setPatchSlot(3, patch), "Audio-rate patch route was rejected");
+        }
+
+        juce::MidiBuffer noteOn;
+        noteOn.addEvent(juce::MidiMessage::noteOn(1, 69, 0.8f), 0);
+        std::vector<float> samples;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.16), noteOn, &samples);
+
+        for (const auto sample : samples)
+            require(std::isfinite(sample), "Audio-rate patch rendered non-finite audio");
+
+        return samples;
+    };
+
+    const auto unpatched = renderAudioRate(false);
+    const auto patched = renderAudioRate(true);
+    auto difference = 0.0;
+
+    for (size_t index = 0; index < patched.size(); ++index)
+        difference += std::abs(patched[index] - unpatched[index]);
+
+    require(difference > 1.0, "Audio-rate oscillator patch did not alter the filter output");
+}
+
 void testStateRoundTripAndRejection()
 {
     gp2::PluginProcessor source;
@@ -740,12 +792,13 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     using Test = std::pair<const char*, void (*)()>;
-    const std::array<Test, 13> tests {
+    const std::array<Test, 14> tests {
         Test { "Parameter layout", &testParameterLayout },
         Test { "Patch-port contract", &testPatchPortContract },
         Test { "Patch normalled filter route", &testPatchNormalledFilterRoute },
         Test { "Global mod-wheel patch route", &testGlobalModWheelPatchRoute },
         Test { "Per-voice velocity patch route", &testPerVoiceVelocityPatchRoute },
+        Test { "Audio-rate oscillator patch route", &testAudioRateOscillatorPatchRoute },
         Test { "State round trip", &testStateRoundTripAndRejection },
         Test { "Audio rendering", &testAudioRendering },
         Test { "Dry voice controls", &testDryVoiceControls },

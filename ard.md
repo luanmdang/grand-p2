@@ -5,10 +5,10 @@
 ## Document Control
 
 - Last updated: 2026-07-17
-- Document version: 1.2.0
+- Document version: 1.3.0
 - Project phase: M3 patch-engine design
 - Current milestone: M3 - Patch Engine
-- Current task: M3.6 - Implement selected audio-rate routes
+- Current task: M3.7 - Add graph validation and unsupported-cycle rejection
 - Maintainers: LUSKII and contributing agents
 
 ## How To Use This Document
@@ -499,7 +499,7 @@ Exit condition: 16 patch slots safely support recalled per-voice and global modu
 - [x] M3.3 Implement normalled add/replace behavior
 - [x] M3.4 Implement global-to-voice control routing
 - [x] M3.5 Implement per-voice control routing
-- [ ] M3.6 Implement selected audio-rate routes
+- [x] M3.6 Implement selected audio-rate routes
 - [ ] M3.7 Add graph validation and unsupported-cycle rejection
 - [ ] M3.8 Add dedicated feedback utility
 - [ ] M3.9 Add patch state, migration, automation, and undo tests
@@ -688,6 +688,14 @@ Exit condition: signed installers pass the supported-host matrix and the release
 - Reason: This validates a voice-local patch source without changing the established no-cable instrument behavior.
 - Consequence: The amplifier-level input retains its `replaceNormal` contract. A zero-depth cable silences the velocity contribution; multiple routes sum their depths before clamping the final amplitude.
 
+### D-017 - M3 Audio-Rate Oscillator Route
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: Oscillator 2 audio may modulate Filter Cutoff at sample rate. The summed cable depth is clamped to [-1, 1], producing at most a +/-2-octave excursion per sample.
+- Reason: This provides a musically useful fast-modulation route while bounding cutoff excursions and avoiding a dynamic patch graph in the audio callback.
+- Consequence: The route is per voice, evaluated after oscillator 2 advances, and is limited to the explicit allowlist. Future audio-rate routes require the same finite-output and audible-difference coverage.
+
 ### D-006 - Product Name
 
 - Date: 2026-07-17
@@ -714,9 +722,9 @@ These questions are recorded but should be answered only when their milestone ne
 
 The user explicitly directed work through M2 before the remaining M0 FL Studio manual check and M1 listening evidence. Keep both checks open and run them against the current build.
 
-M3.1 through M3.5 are complete: `PatchPort` owns stable endpoint IDs, domains, rates, normalled-input modes, and explicit route allowlists. `PatchSlotBank` provides 16 strictly validated, schema-2 serialized slots with schema-1 migration. The runtime supports normalled Filter Envelope-to-Filter Cutoff, global Mod Wheel-to-Filter Cutoff, and per-voice Velocity-to-Amplifier-Level routing.
+M3.1 through M3.6 are complete: `PatchPort` owns stable endpoint IDs, domains, rates, normalled-input modes, and explicit route allowlists. `PatchSlotBank` provides 16 strictly validated, schema-2 serialized slots with schema-1 migration. The runtime supports normalled, global, per-voice, and selected audio-rate modulation routes.
 
-Next bounded task: **M3.6 - selected audio-rate routes.** Add Oscillator 2 audio to Filter Cutoff with a bounded, sample-by-sample modulation depth.
+Next bounded task: **M3.7 - graph validation and unsupported-cycle rejection.** Validate proposed slot sets as a whole and reject self/cyclic dependencies before they are published.
 
 ## Session Handoff
 
@@ -739,12 +747,13 @@ Next bounded task: **M3.6 - selected audio-rate routes.** Add Oscillator 2 audio
 - Completed M3.3: Added a lock-free packed patch-route snapshot. Filter Envelope-to-Filter Cutoff now renders as an additive or replace-normal cable, with no audio-thread access to serialized state and focused audible behavior tests.
 - Completed M3.4: Added global CC1 tracking and an atomic Mod Wheel-to-Filter Cutoff depth. The route broadcasts to active voices and has focused rendering coverage.
 - Completed M3.5: Added a per-voice Velocity-to-Amplifier-Level replace-normal route, retaining direct no-cable velocity and covering both behaviors in rendering tests.
+- Completed M3.6: Added sample-rate Oscillator 2-to-Filter Cutoff modulation with +/-2-octave bounds and finite-output/audible-difference coverage.
 
 ### Resume Instructions
 
 1. Read this document and inspect the workspace for changes made after its Last updated date.
 2. Confirm the Current Focus still matches completed work.
-3. Begin M3.6 by adding the selected Oscillator 2-to-Filter Cutoff audio-rate route with bounded depth and stability tests. Do not add cable UI or broader audio-rate routing yet, then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
+3. Begin M3.7 by validating proposed slot sets as a whole and rejecting unsupported cycles before they can be published. Then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
 4. Keep the task within its stated exit condition.
 5. Update this handoff, relevant decisions, task states, and Last updated before ending the session.
 
@@ -770,3 +779,4 @@ Next bounded task: **M3.6 - selected audio-rate routes.** Add Oscillator 2 audio
 | 1.0.0 | 2026-07-17 | Completed M3.3 lock-free runtime snapshot and audible normalled Filter Envelope-to-Filter Cutoff route |
 | 1.1.0 | 2026-07-17 | Completed M3.4 global Mod Wheel-to-Filter Cutoff broadcast routing and tests |
 | 1.2.0 | 2026-07-17 | Completed M3.5 per-voice Velocity-to-Amplifier-Level replace-normal routing and tests |
+| 1.3.0 | 2026-07-17 | Completed M3.6 bounded audio-rate Oscillator 2-to-Filter Cutoff routing and tests |

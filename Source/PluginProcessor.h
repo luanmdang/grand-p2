@@ -55,6 +55,7 @@ private:
     std::atomic<float> modWheel { 0.0f };
     std::atomic<float> modWheelCutoffAmount { 0.0f };
     std::atomic<float> velocityAmpAmount { std::numeric_limits<float>::quiet_NaN() };
+    std::atomic<float> oscillator2AudioCutoffAmount { 0.0f };
 
     std::atomic<float>* outputGainDb = nullptr;
     std::atomic<float>* osc1Waveform = nullptr;
