@@ -24,6 +24,7 @@ jobs:
       - name: Build and test
         run: |
           cmake --build --preset macos-universal-release --target GrandProphet2Tests --parallel 2
+          cmake --build --preset macos-universal-release --target GrandProphet2Stress --parallel 2
           cmake --build --preset macos-universal-release --target GrandProphet2_Standalone --parallel 2
           cmake --build --preset macos-universal-release --target GrandProphet2_VST3 --parallel 2
           cmake --build --preset macos-universal-release --target GrandProphet2_AU --parallel 1
@@ -63,6 +64,7 @@ jobs:
       - name: Build and test
         run: |
           cmake --build --preset windows-x64-release --target GrandProphet2Tests --parallel 2
+          cmake --build --preset windows-x64-release --target GrandProphet2Stress --parallel 2
           cmake --build --preset windows-x64-release --target GrandProphet2_Standalone --parallel 2
           cmake --build --preset windows-x64-release --target GrandProphet2_VST3 --parallel 2
           ctest --preset windows-x64-release

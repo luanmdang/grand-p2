@@ -5,10 +5,10 @@
 ## Document Control
 
 - Last updated: 2026-07-17
-- Document version: 0.6.0
-- Project phase: M2 polyphonic engine
-- Current milestone: M2 - Polyphonic Engine
-- Current task: M2.6 - Measure and optimize the stress preset
+- Document version: 0.7.0
+- Project phase: M3 patch-engine design
+- Current milestone: M3 - Patch Engine
+- Current task: M3.1 - Finalize port identifiers, domains, and compatibility rules
 - Maintainers: LUSKII and contributing agents
 
 ## How To Use This Document
@@ -440,6 +440,13 @@ Budgets will be measured during M1 and accepted before broadening the engine.
 - UI idle and cable-animation costs measured separately from DSP
 - Oversampling defaults selected from evidence, not assumed globally
 
+M2 stress baseline:
+
+- Preset: six Poly voices; oscillator 1 triangle at -3 dB; oscillator 2 saw at -3 dB and +7 semitones with hard sync; sub at -9 dB; noise at -18 dB; drive 4.0; 12 kHz cutoff; 0.85 resonance; active filter envelope/key tracking; 0.8 pan spread; 12 cents drift.
+- Render: 10 seconds at 96 kHz with 64-sample blocks.
+- macOS baseline, 2026-07-17: Apple M4 Pro, universal Release build with LTO, `13.67x` real time; Debug ARM64 build, `5.80x` real time. Output remained finite with a 0.462 peak.
+- Allocation evidence: voice pool and performance held-note/sustain state are fixed-size; the benchmark performs no explicit dynamic allocation inside the rendering loop. A platform allocation profiler remains required before release.
+
 ## Milestones
 
 Only the current milestone should be decomposed further during implementation. Later milestones describe intent and may change after listening tests.
@@ -481,7 +488,7 @@ Exit condition: six voices play reliably with predictable allocation, unison beh
 - [x] M2.3 Add mono, legato, glide, and unison modes
 - [x] M2.4 Add voice pan spread and deterministic drift
 - [x] M2.5 Test sustain, repeated notes, overlapping notes, and rapid MIDI
-- [ ] M2.6 Measure and optimize the defined stress preset
+- [x] M2.6 Measure and optimize the defined stress preset
 
 ### M3 - Patch Engine
 
@@ -633,6 +640,14 @@ Exit condition: signed installers pass the supported-host matrix and the release
 - Reason: This keeps the established polyphonic behavior intact while making performance-mode state deterministic and allocation-free on the audio thread.
 - Consequence: Sustain-pedal and rapid/repeated-note coverage is now part of the M2 test suite; performance cost is measured separately in M2.6.
 
+### D-011 - M2 Stress Benchmark Contract
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: Use `GrandProphet2Stress` as the reproducible CPU baseline: a 10-second six-voice, dual-oscillator, driven/resonant render at 96 kHz and 64-sample blocks.
+- Reason: It exercises the current maximum polyphony and the expensive oscillator/mixer/filter path while remaining stable across local and CI builds.
+- Consequence: Release real-time factor and finite output are reported by the benchmark; the metric is recorded per machine rather than enforced as a CI speed threshold.
+
 ### D-006 - Product Name
 
 - Date: 2026-07-17
@@ -657,9 +672,9 @@ These questions are recorded but should be answered only when their milestone ne
 
 ## Current Focus
 
-The user explicitly directed work to proceed into M2 before the remaining M0 FL Studio manual check and M1 listening evidence. Keep both checks open and run them against the current build.
+The user explicitly directed work through M2 before the remaining M0 FL Studio manual check and M1 listening evidence. Keep both checks open and run them against the current build.
 
-Next bounded task: **M2.6 - stress measurement.** Define a six-voice stress preset and record CPU/allocation evidence before accepting the M2 engine exit condition.
+Next bounded task: **M3.1 - patch-port contract.** Finalize port IDs, signal domains, compatibility, and normalled-route behavior before implementing serialized patch slots.
 
 ## Session Handoff
 
@@ -676,12 +691,13 @@ Next bounded task: **M2.6 - stress measurement.** Define a six-voice stress pres
 - Implemented M2 `0.3.0` initial increment: six concurrently allocated voices, note stealing, deterministic per-voice drift, pan spread, UI controls, and chord/stealing/release tests.
 - Implemented M2 `0.4.0` performance increment: stable play-mode and glide parameters, Poly/Mono/Legato/Unison allocation, fixed-size held-note tracking, envelope-preserving legato, equal-power unison compensation, UI controls, and focused behavior tests.
 - Implemented M2 `0.5.0` MIDI increment: sustain-pedal behavior, repeated-note reference counts, and rapid-MIDI coverage for the custom performance allocator.
+- Completed M2: `GrandProphet2Stress` defines a 10-second six-voice 96 kHz/64-sample stress contract. On the Apple M4 Pro baseline, universal Release with LTO renders at `13.67x` real time with finite output; the fixed-size voice and performance state has no explicit render-loop allocation.
 
 ### Resume Instructions
 
 1. Read this document and inspect the workspace for changes made after its Last updated date.
 2. Confirm the Current Focus still matches completed work.
-3. Complete M2.6 stress measurement without changing prior parameter IDs, then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
+3. Begin M3.1 by finalizing the patch-port contract before adding any patch parameters or cable UI; then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
 4. Keep the task within its stated exit condition.
 5. Update this handoff, relevant decisions, task states, and Last updated before ending the session.
 
@@ -701,3 +717,4 @@ Next bounded task: **M2.6 - stress measurement.** Define a six-voice stress pres
 | 0.4.0 | 2026-07-17 | Implemented initial M2 six-voice allocation, deterministic variation, pan spread, and allocation tests |
 | 0.5.0 | 2026-07-17 | Implemented M2 performance allocation, play modes, glide, unison compensation, and behavior tests |
 | 0.6.0 | 2026-07-17 | Implemented M2 performance MIDI edge-case handling and test coverage |
+| 0.7.0 | 2026-07-17 | Completed M2 stress contract, baseline measurement, and cross-platform benchmark build coverage |

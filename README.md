@@ -28,6 +28,13 @@ cmake --build --preset macos-universal-release --parallel 2
 ctest --preset macos-universal-release
 ```
 
+To run the reproducible six-voice stress benchmark on macOS:
+
+```bash
+cmake --build --preset macos-universal-release --target GrandProphet2Stress --parallel 2
+build/macos-universal-release/GrandProphet2Stress_artefacts/Release/GrandProphet2Stress
+```
+
 On Windows:
 
 ```powershell
@@ -49,6 +56,7 @@ The build defaults to not copying plug-ins into system folders. The script is in
 ## Current Validation
 
 - `GrandProphet2Tests` checks parameter stability, state round-trip/rejection, waveform distinction, low-pass response, extreme-setting finite output, envelope release, smoothed gain behavior, six-voice chord/stealing/release behavior, and performance-mode transitions, sustain, repeated notes, and rapid MIDI.
+- The M2 stress benchmark renders a six-voice dual-oscillator, driven, resonant preset at 96 kHz with 64-sample blocks. Baseline on an Apple M4 Pro: `13.67x` real time in universal Release.
 - CI validates VST3 with pluginval 1.0.4 and AU with `auval` on macOS.
 - M0 manual validation is FL Studio 2026: scan VST3, play notes, automate gain, save, and reopen the project.
 

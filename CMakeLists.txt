@@ -80,10 +80,35 @@ target_link_libraries(GrandProphet2Tests
         juce::juce_dsp
         juce::juce_recommended_config_flags)
 
+juce_add_console_app(GrandProphet2Stress
+    PRODUCT_NAME "Grand Prophet 2 Stress")
+
+target_sources(GrandProphet2Stress
+    PRIVATE
+        ${GP2_COMMON_SOURCES}
+        Source/PluginEditor.cpp
+        Tests/StressBenchmark.cpp)
+
+target_include_directories(GrandProphet2Stress
+    PRIVATE
+        Source)
+
+target_compile_definitions(GrandProphet2Stress
+    PRIVATE
+        GP2_UNIT_TESTS=1)
+
+target_link_libraries(GrandProphet2Stress
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_lto_flags)
+
 set(GP2_PROJECT_SOURCES
     ${GP2_COMMON_SOURCES}
     Source/PluginEditor.cpp
-    Tests/TestMain.cpp)
+    Tests/TestMain.cpp
+    Tests/StressBenchmark.cpp)
 
 if(MSVC)
     set(GP2_PROJECT_WARNING_FLAGS "/W4;/permissive-;/WX")
