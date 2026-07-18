@@ -218,23 +218,42 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
 
     for (int sampleOffset = 0; sampleOffset < numSamples; ++sampleOffset)
     {
+        const auto safeGlobalPhase = std::isfinite(settings.globalLfoPhase)
+                                         ? settings.globalLfoPhase
+                                         : 0.0f;
+        const auto safeGlobalRate = std::isfinite(settings.globalLfoRateHz)
+                                        ? settings.globalLfoRateHz
+                                        : 0.0f;
         const auto voiceLfo = static_cast<float>(std::sin(
             juce::MathConstants<double>::twoPi * voiceLfoPhase));
+        const auto globalLfo = static_cast<float>(std::sin(juce::MathConstants<double>::twoPi
+            * (safeGlobalPhase + static_cast<float>(sampleOffset) * safeGlobalRate
+               / static_cast<float>(getSampleRate()))));
+        const auto voiceLfoPitch = settings.voiceLfoPitchSemitones == 0.0f
+                                       ? 0.0f
+                                       : voiceLfo * settings.voiceLfoPitchSemitones;
+        const auto globalLfoPitch = settings.globalLfoPitchSemitones == 0.0f
+                                        ? 0.0f
+                                        : globalLfo * settings.globalLfoPitchSemitones;
+        const auto voiceLfoFilter = settings.voiceLfoFilterAmount == 0.0f
+                                        ? 0.0f
+                                        : voiceLfo * settings.voiceLfoFilterAmount * 5.0f;
+        const auto globalLfoFilter = settings.globalLfoFilterAmount == 0.0f
+                                         ? 0.0f
+                                         : globalLfo * settings.globalLfoFilterAmount * 5.0f;
         voiceLfoPhase = std::fmod(voiceLfoPhase + settings.voiceLfoRateHz / getSampleRate(), 1.0);
         const auto currentMidiPitch = midiPitch.getNextValue();
         lastMidiPitch = currentMidiPitch;
         hasLastMidiPitch = true;
-        const auto oscillator1Frequency = getOscillatorFrequency(currentMidiPitch
-                                                                      + voiceLfo
-                                                                            * settings.voiceLfoPitchSemitones,
+        const auto oscillator1Frequency = getOscillatorFrequency(currentMidiPitch + voiceLfoPitch
+                                                                      + globalLfoPitch,
                                                                   settings.osc1Octave,
                                                                   settings.osc1Semitone,
                                                                   settings.osc1FineCents);
         const auto oscillator2Frequency = settings.osc2LowFrequency
                                               ? static_cast<double>(settings.osc2LowFrequencyRateHz)
-                                              : getOscillatorFrequency(currentMidiPitch
-                                                                           + voiceLfo
-                                                                                 * settings.voiceLfoPitchSemitones,
+                                              : getOscillatorFrequency(currentMidiPitch + voiceLfoPitch
+                                                                           + globalLfoPitch,
                                                                        settings.osc2Octave,
                                                                        settings.osc2Semitone,
                                                                        settings.osc2FineCents);
@@ -274,16 +293,20 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
                                                    2.0f,
                                                    oscillator2Sample
                                                        * settings.oscillator2AudioCutoffAmount * 2.0f);
-        const auto cutoff = juce::jlimit(20.0f,
-                                         static_cast<float>(getSampleRate() * 0.45),
-                                         settings.filterCutoffHz
-                                             * std::pow(2.0f,
-                                                        envelopeOctaves + keyTrackingOctaves
-                                                            + modWheelOctaves + audioRateOctaves
-                                                            + voiceLfo * settings.voiceLfoFilterAmount * 5.0f));
-        const auto highPassCutoff = juce::jlimit(20.0f,
-                                                 static_cast<float>(getSampleRate() * 0.45),
-                                                 settings.highPassCutoffHz);
+        const auto rawCutoff = settings.filterCutoffHz
+                               * std::pow(2.0f,
+                                          envelopeOctaves + keyTrackingOctaves + modWheelOctaves
+                                              + audioRateOctaves + voiceLfoFilter + globalLfoFilter);
+        const auto cutoff = std::isfinite(rawCutoff)
+                                ? juce::jlimit(20.0f,
+                                               static_cast<float>(getSampleRate() * 0.45),
+                                               rawCutoff)
+                                : 20.0f;
+        const auto highPassCutoff = std::isfinite(settings.highPassCutoffHz)
+                                        ? juce::jlimit(20.0f,
+                                                       static_cast<float>(getSampleRate() * 0.45),
+                                                       settings.highPassCutoffHz)
+                                        : 20.0f;
         const auto ampLevel = std::isfinite(settings.velocityAmpAmount)
                                   ? noteLevel * settings.velocityAmpAmount
                                   : noteLevel;

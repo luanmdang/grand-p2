@@ -5,10 +5,10 @@
 ## Document Control
 
 - Last updated: 2026-07-17
-- Document version: 1.8.0
+- Document version: 1.9.0
 - Project phase: M4 complete voice and modulation
 - Current milestone: M4 - Complete Voice And Modulation
-- Current task: M4.4 - Add global LFO and transport synchronization
+- Current task: M4.5 - Route LFOs through patch engine
 - Maintainers: LUSKII and contributing agents
 
 ## How To Use This Document
@@ -512,7 +512,7 @@ Exit condition: the agreed voice architecture, dual filters, LFOs, auxiliary env
 - [x] M4.1 Implement and validate the high-pass filter
 - [x] M4.2 Implement serial, reverse-serial, and parallel filter routing
 - [x] M4.3 Add per-voice LFO
-- [ ] M4.4 Add global LFO and transport synchronization
+- [x] M4.4 Add global LFO and transport synchronization
 - [ ] M4.5 Add auxiliary loopable AD envelope
 - [ ] M4.6 Add dedicated Poly Mod controls and fast routes
 - [ ] M4.7 Finalize version 1 patch ports
@@ -744,6 +744,14 @@ Exit condition: signed installers pass the supported-host matrix and the release
 - Reason: Per-voice LFO phase produces naturally independent modulation in polyphony while remaining deterministic and allocation-free.
 - Consequence: The LFO is currently controlled directly through host parameters and the existing editor. Patch-source exposure and the global synchronized LFO follow in M4.4/M4.5.
 
+### D-024 - M4 Global LFO Transport Sync
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: A shared sine LFO provides direct pitch and filter depths. In sync mode it locks one cycle to each host quarter note from PPQ position and BPM, with sample-time and free-rate fallbacks when timing data is unavailable.
+- Reason: A global source needs predictable phase across all active voices and must remain useful in hosts that expose incomplete transport state.
+- Consequence: The global LFO never reads transport state from a voice. The processor resolves phase once per block; voice rendering derives the per-sample shared phase from that block start.
+
 ### D-006 - Product Name
 
 - Date: 2026-07-17
@@ -770,9 +778,9 @@ These questions are recorded but should be answered only when their milestone ne
 
 The user explicitly directed work through M2 before the remaining M0 FL Studio manual check and M1 listening evidence. Keep both checks open and run them against the current build.
 
-M3 is complete in the `0.9.0` build: `PatchPort` owns stable endpoint IDs, domains, rates, normalled-input modes, and explicit route allowlists. `PatchSlotBank` provides 16 strictly validated, schema-3 serialized slots with schema-1/2 migration, whole-graph validation, host-automatable cable depths, undoable structural edits, and a basic patch-bay editor. The runtime supports normalled, global, per-voice, selected audio-rate modulation, and bounded dedicated feedback. M4.1-M4.3 add the dual-filter architecture and direct per-voice LFO.
+M3 is complete in the `0.9.0` build: `PatchPort` owns stable endpoint IDs, domains, rates, normalled-input modes, and explicit route allowlists. `PatchSlotBank` provides 16 strictly validated, schema-3 serialized slots with schema-1/2 migration, whole-graph validation, host-automatable cable depths, undoable structural edits, and a basic patch-bay editor. The runtime supports normalled, global, per-voice, selected audio-rate modulation, and bounded dedicated feedback. M4.1-M4.4 add the dual-filter architecture plus direct per-voice and global transport-synchronised LFOs.
 
-Next bounded task: **M4.4 - global LFO and transport synchronization.** Add a deterministic shared LFO with free-rate and host-tempo modes before routing both LFOs through the patch engine.
+Next bounded task: **M4.5 - LFO patch routing.** Extend the explicit patch contract with LFO sources and selected destinations, preserving the audio-thread-safe slot runtime model.
 
 ## Session Handoff
 
@@ -805,7 +813,7 @@ Next bounded task: **M4.4 - global LFO and transport synchronization.** Add a de
 
 1. Read this document and inspect the workspace for changes made after its Last updated date.
 2. Confirm the Current Focus still matches completed work.
-3. Begin M4.4 by adding a deterministic global LFO with free-rate and transport-synchronised behavior. Then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
+3. Begin M4.5 by adding selected LFO source routes through the patch engine. Then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
 4. Keep the task within its stated exit condition.
 5. Update this handoff, relevant decisions, task states, and Last updated before ending the session.
 
@@ -837,3 +845,4 @@ Next bounded task: **M4.4 - global LFO and transport synchronization.** Add a de
 | 1.6.0 | 2026-07-17 | Completed M3.9 patch-depth automation, schema migration, and undo tests |
 | 1.7.0 | 2026-07-17 | Completed M3.10 patch-bay matrix editor and M3 exit condition |
 | 1.8.0 | 2026-07-17 | Completed M4.1 high-pass filter, M4.2 routing modes, and M4.3 per-voice LFO |
+| 1.9.0 | 2026-07-17 | Completed M4.4 global LFO with host transport synchronization |

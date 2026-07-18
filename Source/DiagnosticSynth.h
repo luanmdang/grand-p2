@@ -70,6 +70,10 @@ struct DryVoiceSettings
     float voiceLfoRateHz = 2.0f;
     float voiceLfoPitchSemitones = 0.0f;
     float voiceLfoFilterAmount = 0.0f;
+    float globalLfoRateHz = 1.0f;
+    float globalLfoPitchSemitones = 0.0f;
+    float globalLfoFilterAmount = 0.0f;
+    float globalLfoPhase = 0.0f;
     juce::ADSR::Parameters filterEnvelope { 0.02f, 0.18f, 0.0f, 0.25f };
     juce::ADSR::Parameters ampEnvelope { 0.01f, 0.12f, 0.8f, 0.3f };
     float voicePanSpread = 0.65f;

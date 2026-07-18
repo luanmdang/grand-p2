@@ -98,7 +98,7 @@ void testParameterLayout()
                                          gp2::parameter::outputGainDb)->getDefaultValue(),
                                      parameter->convertTo0to1(-18.0f)),
             "Output gain default changed");
-    require(static_cast<juce::AudioProcessor&>(processor).getParameters().size() == 57,
+    require(static_cast<juce::AudioProcessor&>(processor).getParameters().size() == 61,
             "M2 parameter inventory changed unexpectedly");
     require(processor.getParameters().getParameter(gp2::parameter::osc1Waveform) != nullptr,
             "Oscillator 1 waveform parameter is missing");
@@ -112,6 +112,8 @@ void testParameterLayout()
             "Filter routing parameter is missing");
     require(processor.getParameters().getParameter(gp2::parameter::voiceLfoRateHz) != nullptr,
             "Voice LFO rate parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::globalLfoSync) != nullptr,
+            "Global LFO sync parameter is missing");
     require(processor.getParameters().getParameter(gp2::parameter::ampReleaseSeconds) != nullptr,
             "Amplifier release parameter is missing");
     require(processor.getParameters().getParameter(gp2::parameter::voicePanSpread) != nullptr,
@@ -576,6 +578,50 @@ void testPerVoiceLfo()
         difference += std::abs(static_cast<double>(dry[index] - modulated[index]));
 
     require(difference > 5.0, "Per-voice LFO did not modulate pitch and filter output");
+}
+
+void testGlobalLfo()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+    const auto renderGlobalLfo = [](bool sync)
+    {
+        gp2::PluginProcessor processor;
+        processor.prepareToPlay(sampleRate, blockSize);
+        setParameter(processor, gp2::parameter::outputGainDb, 0.0f);
+        setParameter(processor, gp2::parameter::osc1Waveform, 1.0f);
+        setParameter(processor, gp2::parameter::osc1LevelDb, -3.0f);
+        setParameter(processor, gp2::parameter::filterCutoffHz, 800.0f);
+        setParameter(processor, gp2::parameter::filterEnvelopeAmount, 0.0f);
+        setParameter(processor, gp2::parameter::filterKeyTracking, 0.0f);
+        setParameter(processor, gp2::parameter::globalLfoRateHz, 7.0f);
+        setParameter(processor, gp2::parameter::globalLfoPitchSemitones, 3.0f);
+        setParameter(processor, gp2::parameter::globalLfoFilterAmount, 0.4f);
+        setParameter(processor, gp2::parameter::globalLfoSync, sync ? 1.0f : 0.0f);
+        setParameter(processor, gp2::parameter::ampAttackSeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampDecaySeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampSustain, 1.0f);
+
+        juce::MidiBuffer noteOn;
+        noteOn.addEvent(juce::MidiMessage::noteOn(1, 60, 0.8f), 0);
+        std::vector<float> samples;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.32), noteOn, &samples);
+
+        for (const auto sample : samples)
+            require(std::isfinite(sample), "Global LFO rendered non-finite audio");
+
+        return samples;
+    };
+
+    const auto freeRunning = renderGlobalLfo(false);
+    const auto syncFallback = renderGlobalLfo(true);
+    auto difference = 0.0;
+
+    for (size_t index = 0; index < freeRunning.size(); ++index)
+        difference += std::abs(static_cast<double>(freeRunning[index] - syncFallback[index]));
+
+    require(difference < 0.001,
+            "Global LFO sync fallback changed free-running behavior without host transport");
 }
 
 void testPatchAutomationAndUndo()
@@ -1113,7 +1159,7 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     using Test = std::pair<const char*, void (*)()>;
-    const std::array<Test, 20> tests {
+    const std::array<Test, 21> tests {
         Test { "Parameter layout", &testParameterLayout },
         Test { "Patch-port contract", &testPatchPortContract },
         Test { "Patch graph validation", &testPatchGraphValidation },
@@ -1125,6 +1171,7 @@ int main()
         Test { "High-pass filter", &testHighPassFilter },
         Test { "Filter routing modes", &testFilterRoutingModes },
         Test { "Per-voice LFO", &testPerVoiceLfo },
+        Test { "Global LFO", &testGlobalLfo },
         Test { "Patch automation and undo", &testPatchAutomationAndUndo },
         Test { "State round trip", &testStateRoundTripAndRejection },
         Test { "Audio rendering", &testAudioRendering },

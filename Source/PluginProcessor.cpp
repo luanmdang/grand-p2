@@ -85,6 +85,10 @@ PluginProcessor::PluginProcessor()
     voiceLfoRateHz = raw(parameter::voiceLfoRateHz);
     voiceLfoPitchSemitones = raw(parameter::voiceLfoPitchSemitones);
     voiceLfoFilterAmount = raw(parameter::voiceLfoFilterAmount);
+    globalLfoRateHz = raw(parameter::globalLfoRateHz);
+    globalLfoSync = raw(parameter::globalLfoSync);
+    globalLfoPitchSemitones = raw(parameter::globalLfoPitchSemitones);
+    globalLfoFilterAmount = raw(parameter::globalLfoFilterAmount);
 
     for (int index = 0; index < PatchSlotBank::maximumSlots; ++index)
         patchSlotAmounts[static_cast<size_t>(index)] = raw(parameter::patchSlotAmountId(index));
@@ -127,7 +131,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
                            std::memory_order_relaxed);
     }
 
-    synth.setSettings(getDryVoiceSettings());
+    auto settings = getDryVoiceSettings();
+    updateGlobalLfo(settings, buffer.getNumSamples());
+    synth.setSettings(settings);
     synth.render(buffer, midiMessages);
     outputGain.setTargetValue(juce::Decibels::decibelsToGain(outputGainDb->load()));
 
@@ -336,6 +342,35 @@ void PluginProcessor::synchronisePatchSlotAmountsFromParameters() noexcept
                                      std::memory_order_relaxed));
 }
 
+void PluginProcessor::updateGlobalLfo(DryVoiceSettings& settings, int numSamples) noexcept
+{
+    auto rateHz = static_cast<double>(settings.globalLfoRateHz);
+
+    if (globalLfoSync->load() >= 0.5f)
+        if (const auto* playHead = getPlayHead())
+            if (const auto position = playHead->getPosition())
+                if (const auto bpm = position->getBpm())
+                {
+                    rateHz = *bpm / 60.0;
+
+                    if (const auto ppq = position->getPpqPosition())
+                        globalLfoPhase = std::fmod(*ppq, 1.0);
+                    else if (const auto timeInSamples = position->getTimeInSamples())
+                        globalLfoPhase = std::fmod(static_cast<double>(*timeInSamples)
+                                                        / getSampleRate() * rateHz,
+                                                    1.0);
+
+                    settings.globalLfoRateHz = static_cast<float>(rateHz);
+                    settings.globalLfoPhase = static_cast<float>(globalLfoPhase);
+                    return;
+                }
+
+    settings.globalLfoPhase = static_cast<float>(globalLfoPhase);
+    globalLfoPhase = std::fmod(globalLfoPhase + rateHz * static_cast<double>(numSamples)
+                               / getSampleRate(),
+                               1.0);
+}
+
 juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParameterLayout()
 {
     return parameter::createLayout();
@@ -399,6 +434,9 @@ DryVoiceSettings PluginProcessor::getDryVoiceSettings() const
     settings.voiceLfoRateHz = voiceLfoRateHz->load();
     settings.voiceLfoPitchSemitones = voiceLfoPitchSemitones->load();
     settings.voiceLfoFilterAmount = voiceLfoFilterAmount->load();
+    settings.globalLfoRateHz = globalLfoRateHz->load();
+    settings.globalLfoPitchSemitones = globalLfoPitchSemitones->load();
+    settings.globalLfoFilterAmount = globalLfoFilterAmount->load();
     return settings;
 }
 } // namespace gp2

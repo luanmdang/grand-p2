@@ -51,6 +51,7 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     DryVoiceSettings getDryVoiceSettings() const;
+    void updateGlobalLfo(DryVoiceSettings& settings, int numSamples) noexcept;
 
     juce::AudioProcessorValueTreeState parameters;
     PatchSlotBank patchSlots;
@@ -60,6 +61,7 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outputGain;
     std::atomic<std::uint32_t> midiActivityGeneration { 0 };
     std::atomic<float> modWheel { 0.0f };
+    double globalLfoPhase = 0.0;
     std::array<std::atomic<float>*, PatchSlotBank::maximumSlots> patchSlotAmounts {};
 
     std::atomic<float>* outputGainDb = nullptr;
@@ -103,6 +105,10 @@ private:
     std::atomic<float>* voiceLfoRateHz = nullptr;
     std::atomic<float>* voiceLfoPitchSemitones = nullptr;
     std::atomic<float>* voiceLfoFilterAmount = nullptr;
+    std::atomic<float>* globalLfoRateHz = nullptr;
+    std::atomic<float>* globalLfoSync = nullptr;
+    std::atomic<float>* globalLfoPitchSemitones = nullptr;
+    std::atomic<float>* globalLfoFilterAmount = nullptr;
 
     void publishPatchSlotConfiguration() noexcept;
     std::array<PatchSlot, PatchSlotBank::maximumSlots> getRuntimePatchSlots() const noexcept;

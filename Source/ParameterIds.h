@@ -72,6 +72,10 @@ inline constexpr auto voiceGlideSeconds = "voice.glideSeconds";
 inline constexpr auto voiceLfoRateHz = "mod.voiceLfoRateHz";
 inline constexpr auto voiceLfoPitchSemitones = "mod.voiceLfoPitchSemitones";
 inline constexpr auto voiceLfoFilterAmount = "mod.voiceLfoFilterAmount";
+inline constexpr auto globalLfoRateHz = "mod.globalLfoRateHz";
+inline constexpr auto globalLfoSync = "mod.globalLfoSync";
+inline constexpr auto globalLfoPitchSemitones = "mod.globalLfoPitchSemitones";
+inline constexpr auto globalLfoFilterAmount = "mod.globalLfoFilterAmount";
 
 inline constexpr int currentStateSchemaVersion = 3;
 inline constexpr int outputGainVersionHint = 1;
@@ -174,6 +178,10 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     addFloat(voiceLfoRateHz, "Voice LFO Rate", { 0.05f, 30.0f, 0.01f }, 2.0f, "Hz");
     addFloat(voiceLfoPitchSemitones, "Voice LFO Pitch", { -12.0f, 12.0f, 0.001f }, 0.0f, "st");
     addFloat(voiceLfoFilterAmount, "Voice LFO Filter", { -1.0f, 1.0f, 0.001f }, 0.0f);
+    addFloat(globalLfoRateHz, "Global LFO Rate", { 0.05f, 30.0f, 0.01f }, 1.0f, "Hz");
+    addBool(globalLfoSync, "Global LFO Sync", false);
+    addFloat(globalLfoPitchSemitones, "Global LFO Pitch", { -12.0f, 12.0f, 0.001f }, 0.0f, "st");
+    addFloat(globalLfoFilterAmount, "Global LFO Filter", { -1.0f, 1.0f, 0.001f }, 0.0f);
 
     for (int index = 0; index < static_cast<int>(patchSlotAmountIds.size()); ++index)
         addFloat(patchSlotAmountId(index),

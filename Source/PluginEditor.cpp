@@ -78,7 +78,8 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
 
     osc2LowFrequency.setButtonText("LOW FREQ");
     osc2HardSync.setButtonText("SYNC");
-    for (auto* button : { &osc2LowFrequency, &osc2HardSync })
+    globalLfoSync.setButtonText("GLOBAL LFO SYNC");
+    for (auto* button : { &osc2LowFrequency, &osc2HardSync, &globalLfoSync })
     {
         button->setColour(juce::ToggleButton::textColourId, textSecondary);
         button->setColour(juce::ToggleButton::tickColourId, secondaryAccent);
@@ -97,6 +98,8 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
         processor.getParameters(), parameter::osc2LowFrequency, osc2LowFrequency);
     osc2HardSyncAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
         processor.getParameters(), parameter::osc2HardSync, osc2HardSync);
+    globalLfoSyncAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        processor.getParameters(), parameter::globalLfoSync, globalLfoSync);
 
     const auto configurePatchLabel = [this](juce::Label& label, const char* text)
     {
@@ -206,6 +209,9 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
     addRotaryControl(parameter::voiceLfoRateHz, "LFO RATE", " Hz");
     addRotaryControl(parameter::voiceLfoPitchSemitones, "LFO PITCH", " st");
     addRotaryControl(parameter::voiceLfoFilterAmount, "LFO FILTER");
+    addRotaryControl(parameter::globalLfoRateHz, "GLOBAL RATE", " Hz");
+    addRotaryControl(parameter::globalLfoPitchSemitones, "GLOBAL PITCH", " st");
+    addRotaryControl(parameter::globalLfoFilterAmount, "GLOBAL FILTER");
 
     addRotaryControl(parameter::filterCutoffHz, "CUTOFF", " Hz");
     addRotaryControl(parameter::highPassCutoffHz, "HIGH PASS", " Hz");
@@ -285,7 +291,7 @@ void PluginEditor::paint(juce::Graphics& graphics)
 
 void PluginEditor::resized()
 {
-    if (controls.size() != 35)
+    if (controls.size() != 38)
         return;
 
     auto content = getLocalBounds().reduced(18);
@@ -324,13 +330,16 @@ void PluginEditor::resized()
     osc2HardSync.setBounds(osc2TopRow);
     layoutModule(osc2Bounds, 5, 6);
 
-    layoutModule(moduleBounds(2, 0).reduced(10).withTrimmedTop(24), 11, 10);
+    auto mixerBounds = moduleBounds(2, 0).reduced(10);
+    mixerBounds.removeFromTop(24);
+    globalLfoSync.setBounds(mixerBounds.removeFromTop(20));
+    layoutModule(mixerBounds, 11, 13);
     auto filterBounds = moduleBounds(0, 1).reduced(10);
     filterBounds.removeFromTop(24);
     filterRouting.setBounds(filterBounds.removeFromTop(24));
-    layoutModule(filterBounds, 21, 6);
-    layoutModule(moduleBounds(1, 1).reduced(10).withTrimmedTop(24), 27, 4);
-    layoutModule(moduleBounds(2, 1).reduced(10).withTrimmedTop(24), 31, 4);
+    layoutModule(filterBounds, 24, 6);
+    layoutModule(moduleBounds(1, 1).reduced(10).withTrimmedTop(24), 30, 4);
+    layoutModule(moduleBounds(2, 1).reduced(10).withTrimmedTop(24), 34, 4);
 
     patchBounds.reduce(10, 10);
     auto patchHeader = patchBounds.removeFromTop(22);

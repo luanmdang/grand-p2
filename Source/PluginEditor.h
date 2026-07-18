@@ -50,6 +50,7 @@ private:
     juce::ComboBox patchMode;
     juce::ToggleButton osc2LowFrequency;
     juce::ToggleButton osc2HardSync;
+    juce::ToggleButton globalLfoSync;
     juce::ToggleButton patchActive;
     juce::Slider patchAmount;
     juce::TextButton patchUndoButton { "UNDO" };
@@ -61,6 +62,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> filterRoutingAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> osc2LowFrequencyAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> osc2HardSyncAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> globalLfoSyncAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> patchAmountAttachment;
     std::vector<std::unique_ptr<RotaryControl>> controls;
     std::uint32_t lastMidiActivityGeneration = 0;
