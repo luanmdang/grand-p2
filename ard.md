@@ -645,7 +645,7 @@ Next bounded task: **M0.7 - FL Studio 2026 manual host smoke test.** Scan the in
 - Added CMake presets for macOS ARM64 Debug, macOS universal Release, and Windows x86-64 Release, plus a macOS/Windows GitHub Actions workflow.
 - Implemented the M0 diagnostic MIDI-to-sine instrument, a single stable `master.outputGainDb` parameter, versioned state schema 1, and a minimal resizable diagnostic editor.
 - Added automated tests for parameter identity, state rejection/round-trip, MIDI audio generation at multiple sample rates and block sizes, and gain automation.
-- Validated macOS universal Release: all automated tests pass; VST3 passes pluginval 1.0.4 at strictness 5; AU passes Apple's `auval`; VST3, AU, and Standalone binaries contain `arm64` and `x86_64` slices and pass deep strict code-signature verification.
+- Validated macOS universal Release: all automated tests pass; the Standalone executable completed a three-second process smoke test; VST3 passes pluginval 1.0.4 at strictness 5; AU passes Apple's `auval`; VST3, AU, and Standalone binaries contain `arm64` and `x86_64` slices and pass deep strict code-signature verification.
 - Installed current ARM64 Debug VST3 and AU bundles to `~/Library/Audio/Plug-Ins` using `scripts/install-dev-macos.sh`.
 
 ### Resume Instructions
