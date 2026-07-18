@@ -228,6 +228,8 @@ void PluginProcessor::publishPatchRouteSnapshot() noexcept
     patchRouteSnapshot.publish(compilePatchRouteSnapshot(patchSlots.getSlots()));
     modWheelCutoffAmount.store(compileModWheelCutoffAmount(patchSlots.getSlots()),
                                std::memory_order_release);
+    velocityAmpAmount.store(compileVelocityAmpAmount(patchSlots.getSlots()),
+                            std::memory_order_release);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParameterLayout()
@@ -269,6 +271,7 @@ DryVoiceSettings PluginProcessor::getDryVoiceSettings() const
     settings.filterEnvelopeCutoffReplaceAmount = patchSnapshot.filterEnvelopeCutoffReplaceAmount;
     settings.modWheel = modWheel.load(std::memory_order_relaxed);
     settings.modWheelCutoffAmount = modWheelCutoffAmount.load(std::memory_order_acquire);
+    settings.velocityAmpAmount = velocityAmpAmount.load(std::memory_order_acquire);
     settings.filterKeyTracking = filterKeyTracking->load();
     settings.filterEnvelope = { filterAttackSeconds->load(),
                                 filterDecaySeconds->load(),

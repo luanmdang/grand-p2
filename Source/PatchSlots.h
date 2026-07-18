@@ -52,6 +52,8 @@ PatchRouteSnapshot compilePatchRouteSnapshot(
     std::span<const PatchSlot, PatchSlotBank::maximumSlots> slots) noexcept;
 float compileModWheelCutoffAmount(
     std::span<const PatchSlot, PatchSlotBank::maximumSlots> slots) noexcept;
+float compileVelocityAmpAmount(
+    std::span<const PatchSlot, PatchSlotBank::maximumSlots> slots) noexcept;
 
 class AtomicPatchRouteSnapshot
 {

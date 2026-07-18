@@ -215,6 +215,24 @@ float compileModWheelCutoffAmount(
     return amount;
 }
 
+float compileVelocityAmpAmount(
+    std::span<const PatchSlot, PatchSlotBank::maximumSlots> slots) noexcept
+{
+    auto amount = std::numeric_limits<float>::quiet_NaN();
+
+    for (const auto& slot : slots)
+        if (slot.active && slot.source == PatchPortId::velocity
+            && slot.destination == PatchPortId::amplifierLevel)
+        {
+            if (! std::isfinite(amount))
+                amount = 0.0f;
+
+            amount += slot.amount;
+        }
+
+    return amount;
+}
+
 AtomicPatchRouteSnapshot::AtomicPatchRouteSnapshot() noexcept
 {
     static_assert(std::atomic<std::uint64_t>::is_always_lock_free,

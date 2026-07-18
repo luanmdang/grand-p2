@@ -193,7 +193,7 @@ void testPatchNormalledFilterRoute()
     const gp2::PatchSlot additivePatch { true,
                                          gp2::PatchPortId::filterEnvelope,
                                          gp2::PatchPortId::filterCutoff,
-                                         1.0f,
+                                         0.25f,
                                          gp2::PatchConnectionMode::additive };
     const gp2::PatchSlot replacePatch { true,
                                         gp2::PatchPortId::filterEnvelope,
@@ -253,6 +253,49 @@ void testGlobalModWheelPatchRoute()
     const auto routed = renderModWheel(true);
     require(routed > noPatch * 1.3f,
             "Global mod-wheel patch did not broadcast to the active voice filter");
+}
+
+void testPerVoiceVelocityPatchRoute()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+    const auto renderVelocity = [](float velocity, bool enablePatch)
+    {
+        gp2::PluginProcessor processor;
+        processor.prepareToPlay(sampleRate, blockSize);
+        setParameter(processor, gp2::parameter::outputGainDb, 0.0f);
+        setParameter(processor, gp2::parameter::osc1LevelDb, -6.0f);
+        setParameter(processor, gp2::parameter::filterCutoffHz, 12000.0f);
+        setParameter(processor, gp2::parameter::filterEnvelopeAmount, 0.0f);
+        setParameter(processor, gp2::parameter::ampAttackSeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampDecaySeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampSustain, 1.0f);
+
+        if (enablePatch)
+        {
+            const gp2::PatchSlot patch { true,
+                                         gp2::PatchPortId::velocity,
+                                         gp2::PatchPortId::amplifierLevel,
+                                         0.25f,
+                                         gp2::PatchConnectionMode::replaceNormal };
+            require(processor.setPatchSlot(2, patch), "Velocity patch route was rejected");
+        }
+
+        juce::MidiBuffer noteOn;
+        noteOn.addEvent(juce::MidiMessage::noteOn(1, 69, velocity), 0);
+        std::vector<float> samples;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.12), noteOn, &samples);
+        return getRms(samples);
+    };
+
+    const auto softNoPatch = renderVelocity(0.25f, false);
+    const auto loudNoPatch = renderVelocity(0.9f, false);
+    const auto softPatched = renderVelocity(0.25f, true);
+
+    require(loudNoPatch > softNoPatch * 2.5f,
+            "Direct velocity response changed without a patch cable");
+    require(softPatched < softNoPatch * 0.5f,
+            "Per-voice velocity patch did not replace amplifier level");
 }
 
 void testStateRoundTripAndRejection()
@@ -697,11 +740,12 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     using Test = std::pair<const char*, void (*)()>;
-    const std::array<Test, 12> tests {
+    const std::array<Test, 13> tests {
         Test { "Parameter layout", &testParameterLayout },
         Test { "Patch-port contract", &testPatchPortContract },
         Test { "Patch normalled filter route", &testPatchNormalledFilterRoute },
         Test { "Global mod-wheel patch route", &testGlobalModWheelPatchRoute },
+        Test { "Per-voice velocity patch route", &testPerVoiceVelocityPatchRoute },
         Test { "State round trip", &testStateRoundTripAndRejection },
         Test { "Audio rendering", &testAudioRendering },
         Test { "Dry voice controls", &testDryVoiceControls },

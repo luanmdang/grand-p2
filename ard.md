@@ -5,10 +5,10 @@
 ## Document Control
 
 - Last updated: 2026-07-17
-- Document version: 1.1.0
+- Document version: 1.2.0
 - Project phase: M3 patch-engine design
 - Current milestone: M3 - Patch Engine
-- Current task: M3.5 - Implement per-voice control routing
+- Current task: M3.6 - Implement selected audio-rate routes
 - Maintainers: LUSKII and contributing agents
 
 ## How To Use This Document
@@ -498,7 +498,7 @@ Exit condition: 16 patch slots safely support recalled per-voice and global modu
 - [x] M3.2 Implement serialized fixed patch slots
 - [x] M3.3 Implement normalled add/replace behavior
 - [x] M3.4 Implement global-to-voice control routing
-- [ ] M3.5 Implement per-voice control routing
+- [x] M3.5 Implement per-voice control routing
 - [ ] M3.6 Implement selected audio-rate routes
 - [ ] M3.7 Add graph validation and unsupported-cycle rejection
 - [ ] M3.8 Add dedicated feedback utility
@@ -680,6 +680,14 @@ Exit condition: signed installers pass the supported-host matrix and the release
 - Reason: Global performance input needs no per-voice state, and keeping the dynamic source separate avoids heap-backed graph access or a wider non-lock-free snapshot.
 - Consequence: Mod Wheel-to-Filter Cutoff is additive because this version has no existing mod-wheel normal to suppress; a `replace` slot for that route has the same audible result. Broader destination-normal replacement semantics remain deferred to M3.5/M3.7.
 
+### D-016 - M3 Per-Voice Velocity Route
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: Velocity-to-Amplifier-Level is a per-voice replace-normal route. When active, its depth multiplies each voice's note-on velocity; without a cable, the existing velocity response is unchanged.
+- Reason: This validates a voice-local patch source without changing the established no-cable instrument behavior.
+- Consequence: The amplifier-level input retains its `replaceNormal` contract. A zero-depth cable silences the velocity contribution; multiple routes sum their depths before clamping the final amplitude.
+
 ### D-006 - Product Name
 
 - Date: 2026-07-17
@@ -706,9 +714,9 @@ These questions are recorded but should be answered only when their milestone ne
 
 The user explicitly directed work through M2 before the remaining M0 FL Studio manual check and M1 listening evidence. Keep both checks open and run them against the current build.
 
-M3.1 through M3.4 are complete: `PatchPort` owns stable endpoint IDs, domains, rates, normalled-input modes, and explicit route allowlists. `PatchSlotBank` provides 16 strictly validated, schema-2 serialized slots with schema-1 migration. The runtime applies normalled Filter Envelope-to-Filter Cutoff behavior and global Mod Wheel-to-Filter Cutoff broadcast routing.
+M3.1 through M3.5 are complete: `PatchPort` owns stable endpoint IDs, domains, rates, normalled-input modes, and explicit route allowlists. `PatchSlotBank` provides 16 strictly validated, schema-2 serialized slots with schema-1 migration. The runtime supports normalled Filter Envelope-to-Filter Cutoff, global Mod Wheel-to-Filter Cutoff, and per-voice Velocity-to-Amplifier-Level routing.
 
-Next bounded task: **M3.5 - per-voice control routing.** Add a Velocity-to-Amplifier-Level route, preserving direct velocity behavior when no cable is present.
+Next bounded task: **M3.6 - selected audio-rate routes.** Add Oscillator 2 audio to Filter Cutoff with a bounded, sample-by-sample modulation depth.
 
 ## Session Handoff
 
@@ -730,12 +738,13 @@ Next bounded task: **M3.5 - per-voice control routing.** Add a Velocity-to-Ampli
 - Completed M3.2: Added 16 fixed `PatchSlot` records to schema 2 state, with textual port identities, bipolar amount, add/replace-normal mode, strict state validation, and schema 1 migration to empty slots. This is intentionally not yet read by DSP.
 - Completed M3.3: Added a lock-free packed patch-route snapshot. Filter Envelope-to-Filter Cutoff now renders as an additive or replace-normal cable, with no audio-thread access to serialized state and focused audible behavior tests.
 - Completed M3.4: Added global CC1 tracking and an atomic Mod Wheel-to-Filter Cutoff depth. The route broadcasts to active voices and has focused rendering coverage.
+- Completed M3.5: Added a per-voice Velocity-to-Amplifier-Level replace-normal route, retaining direct no-cable velocity and covering both behaviors in rendering tests.
 
 ### Resume Instructions
 
 1. Read this document and inspect the workspace for changes made after its Last updated date.
 2. Confirm the Current Focus still matches completed work.
-3. Begin M3.5 by adding Velocity-to-Amplifier-Level per-voice control routing without changing the no-cable velocity response. Do not add cable UI or audio-rate routing yet, then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
+3. Begin M3.6 by adding the selected Oscillator 2-to-Filter Cutoff audio-rate route with bounded depth and stability tests. Do not add cable UI or broader audio-rate routing yet, then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
 4. Keep the task within its stated exit condition.
 5. Update this handoff, relevant decisions, task states, and Last updated before ending the session.
 
@@ -760,3 +769,4 @@ Next bounded task: **M3.5 - per-voice control routing.** Add a Velocity-to-Ampli
 | 0.9.0 | 2026-07-17 | Completed M3.2 fixed serialized patch slots, schema 2 migration, validation, and state tests |
 | 1.0.0 | 2026-07-17 | Completed M3.3 lock-free runtime snapshot and audible normalled Filter Envelope-to-Filter Cutoff route |
 | 1.1.0 | 2026-07-17 | Completed M3.4 global Mod Wheel-to-Filter Cutoff broadcast routing and tests |
+| 1.2.0 | 2026-07-17 | Completed M3.5 per-voice Velocity-to-Amplifier-Level replace-normal routing and tests |

@@ -243,7 +243,11 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
                                              * std::pow(2.0f,
                                                         envelopeOctaves + keyTrackingOctaves
                                                             + modWheelOctaves));
-        const auto ampSample = noteLevel * ampEnvelope.getNextSample();
+        const auto ampLevel = std::isfinite(settings.velocityAmpAmount)
+                                  ? noteLevel * settings.velocityAmpAmount
+                                  : noteLevel;
+        const auto ampSample = juce::jlimit(0.0f, 1.0f, ampLevel)
+                               * ampEnvelope.getNextSample();
         const auto outputSample = drivenSample * ampSample;
 
         lowPassFilter.setCutoffFrequency(cutoff);

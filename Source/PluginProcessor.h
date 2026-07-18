@@ -5,6 +5,7 @@
 #include "PatchSlots.h"
 
 #include <atomic>
+#include <limits>
 
 namespace gp2
 {
@@ -53,6 +54,7 @@ private:
     std::atomic<std::uint32_t> midiActivityGeneration { 0 };
     std::atomic<float> modWheel { 0.0f };
     std::atomic<float> modWheelCutoffAmount { 0.0f };
+    std::atomic<float> velocityAmpAmount { std::numeric_limits<float>::quiet_NaN() };
 
     std::atomic<float>* outputGainDb = nullptr;
     std::atomic<float>* osc1Waveform = nullptr;
