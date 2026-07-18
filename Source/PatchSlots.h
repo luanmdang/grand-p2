@@ -34,7 +34,11 @@ enum class PatchNode : std::uint8_t
     amplifier,
     filterEnvelope,
     amplifierEnvelope,
+    auxiliaryEnvelope,
+    voiceLfo,
+    globalLfo,
     performance,
+    effects,
     count
 };
 
@@ -86,6 +90,9 @@ float compileVelocityAmpAmount(
     std::span<const PatchSlot, PatchSlotBank::maximumSlots> slots) noexcept;
 float compileOscillator2AudioCutoffAmount(
     std::span<const PatchSlot, PatchSlotBank::maximumSlots> slots) noexcept;
+float compilePatchAmount(std::span<const PatchSlot, PatchSlotBank::maximumSlots> slots,
+                         PatchPortId source,
+                         PatchPortId destination) noexcept;
 
 class AtomicPatchRouteSnapshot
 {

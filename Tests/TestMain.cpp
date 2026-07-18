@@ -1,5 +1,6 @@
 #include "ParameterIds.h"
 #include "PatchPort.h"
+#include "PerformanceTools.h"
 #include "PluginProcessor.h"
 
 #include <array>
@@ -98,8 +99,8 @@ void testParameterLayout()
                                          gp2::parameter::outputGainDb)->getDefaultValue(),
                                      parameter->convertTo0to1(-18.0f)),
             "Output gain default changed");
-    require(static_cast<juce::AudioProcessor&>(processor).getParameters().size() == 61,
-            "M2 parameter inventory changed unexpectedly");
+    require(static_cast<juce::AudioProcessor&>(processor).getParameters().size() == 103,
+            "M6 parameter inventory changed unexpectedly");
     require(processor.getParameters().getParameter(gp2::parameter::osc1Waveform) != nullptr,
             "Oscillator 1 waveform parameter is missing");
     require(processor.getParameters().getParameter(gp2::parameter::filterCutoffHz) != nullptr,
@@ -114,6 +115,45 @@ void testParameterLayout()
             "Voice LFO rate parameter is missing");
     require(processor.getParameters().getParameter(gp2::parameter::globalLfoSync) != nullptr,
             "Global LFO sync parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::auxEnvelopeAttackSeconds) != nullptr,
+            "Auxiliary envelope attack parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::auxEnvelopeDecaySeconds) != nullptr,
+            "Auxiliary envelope decay parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::auxEnvelopeLoop) != nullptr,
+            "Auxiliary envelope loop parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::auxEnvelopePitchSemitones) != nullptr,
+            "Auxiliary envelope pitch parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::auxEnvelopeFilterAmount) != nullptr,
+            "Auxiliary envelope filter parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::polyModOscillator2PitchSemitones)
+                != nullptr,
+            "Poly Mod oscillator 2 pitch parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::polyModOscillator2HighPassAmount)
+                != nullptr,
+            "Poly Mod oscillator 2 high-pass parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::polyModFilterEnvelopePulseWidth)
+                != nullptr,
+            "Poly Mod filter-envelope pulse parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::polyModFilterEnvelopeHighPassAmount)
+                != nullptr,
+            "Poly Mod filter-envelope high-pass parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::osc1Shape) != nullptr,
+            "Oscillator 1 shape parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::polyModOscillator2Shape) != nullptr,
+            "Poly Mod oscillator 2 shape parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::polyModFilterEnvelopeShape)
+                != nullptr,
+            "Poly Mod filter-envelope shape parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::arpeggiatorEnabled) != nullptr,
+            "Arpeggiator enabled parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::sequencerLength) != nullptr,
+            "Sequencer length parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::delayFeedback) != nullptr,
+            "Delay feedback parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::reverbMix) != nullptr,
+            "Reverb mix parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::outputCeilingDb) != nullptr,
+            "Output ceiling parameter is missing");
     require(processor.getParameters().getParameter(gp2::parameter::ampReleaseSeconds) != nullptr,
             "Amplifier release parameter is missing");
     require(processor.getParameters().getParameter(gp2::parameter::voicePanSpread) != nullptr,
@@ -130,10 +170,12 @@ void testParameterLayout()
 void testPatchPortContract()
 {
     const auto ports = gp2::getPatchPortDescriptors();
-    require(ports.size() == 15, "Patch-port inventory changed unexpectedly");
+    require(ports.size() == gp2::getPatchPortCount(), "Patch-port inventory changed unexpectedly");
 
     for (size_t index = 0; index < ports.size(); ++index)
     {
+        require(static_cast<size_t>(ports[index].id) == index,
+                "Patch descriptors must follow stable port-ID order");
         require(gp2::findPatchPort(ports[index].id) == &ports[index],
                 "Patch port cannot be found by stable enum ID");
         require(gp2::findPatchPort(ports[index].stableId) == &ports[index],
@@ -154,11 +196,61 @@ void testPatchPortContract()
             "Selected audio-rate route is not valid");
     require(gp2::validatePatchConnection(gp2::PatchPortId::noteGate,
                                          gp2::PatchPortId::oscillator2SyncGate)
+                == gp2::PatchConnectionValidity::unsupportedRoute,
+            "Unimplemented gate route must not be advertised");
+    require(gp2::validatePatchConnection(gp2::PatchPortId::auxiliaryEnvelope,
+                                         gp2::PatchPortId::highPassCutoff)
                 == gp2::PatchConnectionValidity::valid,
-            "Per-voice gate route is not valid");
+            "Auxiliary-envelope high-pass route is not valid");
+    require(gp2::validatePatchConnection(gp2::PatchPortId::voiceLfo,
+                                         gp2::PatchPortId::oscillator1PulseWidth)
+                == gp2::PatchConnectionValidity::valid,
+            "Voice-LFO pulse-width route is not valid");
+    require(gp2::validatePatchConnection(gp2::PatchPortId::globalLfo,
+                                         gp2::PatchPortId::filterCutoff)
+                == gp2::PatchConnectionValidity::valid,
+            "Global-LFO broadcast route is not valid");
+    require(gp2::validatePatchConnection(gp2::PatchPortId::globalLfo,
+                                         gp2::PatchPortId::delayTime)
+                == gp2::PatchConnectionValidity::valid,
+            "Global-LFO effect route is not valid");
+    require(gp2::validatePatchConnection(gp2::PatchPortId::modWheel,
+                                         gp2::PatchPortId::reverbMix)
+                == gp2::PatchConnectionValidity::valid,
+            "Mod-wheel effect route is not valid");
+    require(gp2::validatePatchConnection(gp2::PatchPortId::voiceLfo,
+                                         gp2::PatchPortId::delayTime)
+                == gp2::PatchConnectionValidity::domainMismatch,
+            "Per-voice modulation must not enter global effects");
+    require(gp2::validatePatchConnection(gp2::PatchPortId::oscillator2Audio,
+                                         gp2::PatchPortId::oscillator1Shape)
+                == gp2::PatchConnectionValidity::valid,
+            "Oscillator-2 shape route is not valid");
     require(gp2::findPatchPort(gp2::PatchPortId::amplifierLevel)->inputMode
                 == gp2::PatchInputMode::replaceNormal,
             "Normalled amplifier input contract changed");
+    require(gp2::findPatchPort(gp2::PatchPortId::oscillator1Pitch)->inputMode
+                    == gp2::PatchInputMode::additiveOnly
+                && gp2::findPatchPort(gp2::PatchPortId::oscillator2Pitch)->inputMode
+                       == gp2::PatchInputMode::additiveOnly,
+            "Pitch destinations must not advertise unimplemented replacement");
+    require(gp2::findPatchPort(gp2::PatchPortId::count) == nullptr,
+            "Count sentinel must not resolve as a port");
+
+    const std::array retiredRoutes {
+        std::pair { gp2::PatchPortId::filterEnvelope, gp2::PatchPortId::oscillator2Pitch },
+        std::pair { gp2::PatchPortId::filterEnvelope, gp2::PatchPortId::filterResonance },
+        std::pair { gp2::PatchPortId::amplifierEnvelope, gp2::PatchPortId::amplifierLevel },
+        std::pair { gp2::PatchPortId::notePitch, gp2::PatchPortId::oscillator1Pitch },
+        std::pair { gp2::PatchPortId::notePitch, gp2::PatchPortId::oscillator2Pitch },
+        std::pair { gp2::PatchPortId::velocity, gp2::PatchPortId::filterCutoff },
+        std::pair { gp2::PatchPortId::modWheel, gp2::PatchPortId::filterResonance },
+        std::pair { gp2::PatchPortId::modWheel, gp2::PatchPortId::voicePan },
+    };
+    for (const auto [source, destination] : retiredRoutes)
+        require(gp2::validatePatchConnection(source, destination)
+                    == gp2::PatchConnectionValidity::unsupportedRoute,
+                "An accepted-but-inaudible route is still advertised");
 
     require(gp2::validatePatchConnection(gp2::PatchPortId::noteGate,
                                          gp2::PatchPortId::filterCutoff)
@@ -624,6 +716,552 @@ void testGlobalLfo()
             "Global LFO sync fallback changed free-running behavior without host transport");
 }
 
+void testAuxiliaryEnvelope()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+    const auto renderAuxiliaryEnvelope = [](bool shouldLoop)
+    {
+        gp2::PluginProcessor processor;
+        processor.prepareToPlay(sampleRate, blockSize);
+        setParameter(processor, gp2::parameter::outputGainDb, 0.0f);
+        setParameter(processor, gp2::parameter::osc1Waveform, 1.0f);
+        setParameter(processor, gp2::parameter::osc1LevelDb, -3.0f);
+        setParameter(processor, gp2::parameter::filterCutoffHz, 700.0f);
+        setParameter(processor, gp2::parameter::filterEnvelopeAmount, 0.0f);
+        setParameter(processor, gp2::parameter::filterKeyTracking, 0.0f);
+        setParameter(processor, gp2::parameter::auxEnvelopeAttackSeconds, 0.01f);
+        setParameter(processor, gp2::parameter::auxEnvelopeDecaySeconds, 0.02f);
+        setParameter(processor, gp2::parameter::auxEnvelopeLoop, shouldLoop ? 1.0f : 0.0f);
+        setParameter(processor, gp2::parameter::auxEnvelopePitchSemitones, 5.0f);
+        setParameter(processor, gp2::parameter::auxEnvelopeFilterAmount, 0.7f);
+        setParameter(processor, gp2::parameter::ampAttackSeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampDecaySeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampSustain, 1.0f);
+
+        juce::MidiBuffer noteOn;
+        noteOn.addEvent(juce::MidiMessage::noteOn(1, 60, 0.8f), 0);
+        std::vector<float> samples;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.18), noteOn, &samples);
+
+        for (const auto sample : samples)
+            require(std::isfinite(sample), "Auxiliary envelope rendered non-finite audio");
+
+        return samples;
+    };
+
+    const auto oneShot = renderAuxiliaryEnvelope(false);
+    const auto looped = renderAuxiliaryEnvelope(true);
+    auto difference = 0.0;
+
+    for (size_t index = 0; index < oneShot.size(); ++index)
+        difference += std::abs(static_cast<double>(oneShot[index] - looped[index]));
+
+    require(difference > 5.0,
+            "Loopable auxiliary envelope did not continue modulating after its first AD cycle");
+}
+
+void testPolyMod()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+    const auto renderPolyMod = [](bool enabled)
+    {
+        gp2::PluginProcessor processor;
+        processor.prepareToPlay(sampleRate, blockSize);
+        setParameter(processor, gp2::parameter::outputGainDb, 0.0f);
+        setParameter(processor, gp2::parameter::osc1Waveform, 2.0f);
+        setParameter(processor, gp2::parameter::osc1PulseWidth, 0.5f);
+        setParameter(processor, gp2::parameter::osc1LevelDb, -3.0f);
+        setParameter(processor, gp2::parameter::osc2Waveform, 1.0f);
+        setParameter(processor, gp2::parameter::osc2LevelDb, -6.0f);
+        setParameter(processor, gp2::parameter::osc2Semitone, 7.0f);
+        setParameter(processor, gp2::parameter::filterCutoffHz, 900.0f);
+        setParameter(processor, gp2::parameter::highPassCutoffHz, 180.0f);
+        setParameter(processor, gp2::parameter::filterEnvelopeAmount, 0.0f);
+        setParameter(processor, gp2::parameter::filterKeyTracking, 0.0f);
+        setParameter(processor, gp2::parameter::filterAttackSeconds, 0.004f);
+        setParameter(processor, gp2::parameter::filterDecaySeconds, 0.05f);
+        setParameter(processor, gp2::parameter::filterSustain, 0.0f);
+        setParameter(processor, gp2::parameter::polyModOscillator2PitchSemitones,
+                     enabled ? 4.0f : 0.0f);
+        setParameter(processor, gp2::parameter::polyModOscillator2PulseWidth,
+                     enabled ? 0.3f : 0.0f);
+        setParameter(processor, gp2::parameter::polyModOscillator2Shape,
+                     enabled ? 0.65f : 0.0f);
+        setParameter(processor, gp2::parameter::polyModOscillator2LowPassAmount,
+                     enabled ? 0.5f : 0.0f);
+        setParameter(processor, gp2::parameter::polyModOscillator2HighPassAmount,
+                     enabled ? -0.35f : 0.0f);
+        setParameter(processor, gp2::parameter::polyModFilterEnvelopePitchSemitones,
+                     enabled ? 3.0f : 0.0f);
+        setParameter(processor, gp2::parameter::polyModFilterEnvelopePulseWidth,
+                     enabled ? -0.2f : 0.0f);
+        setParameter(processor, gp2::parameter::polyModFilterEnvelopeShape,
+                     enabled ? -0.4f : 0.0f);
+        setParameter(processor, gp2::parameter::polyModFilterEnvelopeLowPassAmount,
+                     enabled ? 0.4f : 0.0f);
+        setParameter(processor, gp2::parameter::polyModFilterEnvelopeHighPassAmount,
+                     enabled ? -0.3f : 0.0f);
+        setParameter(processor, gp2::parameter::ampAttackSeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampDecaySeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampSustain, 1.0f);
+
+        juce::MidiBuffer noteOn;
+        noteOn.addEvent(juce::MidiMessage::noteOn(1, 57, 0.8f), 0);
+        std::vector<float> samples;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.16), noteOn, &samples);
+
+        for (const auto sample : samples)
+            require(std::isfinite(sample), "Poly Mod rendered non-finite audio");
+
+        return samples;
+    };
+
+    const auto dry = renderPolyMod(false);
+    const auto modulated = renderPolyMod(true);
+    auto difference = 0.0;
+
+    for (size_t index = 0; index < dry.size(); ++index)
+        difference += std::abs(static_cast<double>(dry[index] - modulated[index]));
+
+    require(difference > 5.0, "Poly Mod controls did not change oscillator or filter output");
+}
+
+void testM4PatchRoutes()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+    const auto renderPatchedModulation = [](bool enabled)
+    {
+        gp2::PluginProcessor processor;
+        processor.prepareToPlay(sampleRate, blockSize);
+        setParameter(processor, gp2::parameter::outputGainDb, 0.0f);
+        setParameter(processor, gp2::parameter::osc1Waveform, 2.0f);
+        setParameter(processor, gp2::parameter::osc1LevelDb, -3.0f);
+        setParameter(processor, gp2::parameter::filterCutoffHz, 750.0f);
+        setParameter(processor, gp2::parameter::highPassCutoffHz, 220.0f);
+        setParameter(processor, gp2::parameter::filterEnvelopeAmount, 0.0f);
+        setParameter(processor, gp2::parameter::filterKeyTracking, 0.0f);
+        setParameter(processor, gp2::parameter::auxEnvelopeAttackSeconds, 0.01f);
+        setParameter(processor, gp2::parameter::auxEnvelopeDecaySeconds, 0.06f);
+        setParameter(processor, gp2::parameter::auxEnvelopeLoop, 1.0f);
+        setParameter(processor, gp2::parameter::voiceLfoRateHz, 6.0f);
+        setParameter(processor, gp2::parameter::globalLfoRateHz, 4.0f);
+        setParameter(processor, gp2::parameter::ampAttackSeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampDecaySeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampSustain, 1.0f);
+
+        if (enabled)
+        {
+            require(processor.setPatchSlot(
+                        0,
+                        { true,
+                          gp2::PatchPortId::auxiliaryEnvelope,
+                          gp2::PatchPortId::highPassCutoff,
+                          -0.5f,
+                          gp2::PatchConnectionMode::additive }),
+                    "Auxiliary-envelope patch route was rejected");
+            require(processor.setPatchSlot(
+                        1,
+                        { true,
+                          gp2::PatchPortId::voiceLfo,
+                          gp2::PatchPortId::filterCutoff,
+                          0.6f,
+                          gp2::PatchConnectionMode::additive }),
+                    "Voice-LFO patch route was rejected");
+            require(processor.setPatchSlot(
+                        2,
+                        { true,
+                          gp2::PatchPortId::globalLfo,
+                          gp2::PatchPortId::oscillator1Shape,
+                          0.5f,
+                          gp2::PatchConnectionMode::additive }),
+                    "Global-LFO patch route was rejected");
+        }
+
+        juce::MidiBuffer noteOn;
+        noteOn.addEvent(juce::MidiMessage::noteOn(1, 60, 0.8f), 0);
+        std::vector<float> samples;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.18), noteOn, &samples);
+
+        for (const auto sample : samples)
+            require(std::isfinite(sample), "M4 patch route rendered non-finite audio");
+
+        return samples;
+    };
+
+    const auto dry = renderPatchedModulation(false);
+    const auto patched = renderPatchedModulation(true);
+    auto difference = 0.0;
+
+    for (size_t index = 0; index < dry.size(); ++index)
+        difference += std::abs(static_cast<double>(dry[index] - patched[index]));
+
+    require(difference > 5.0, "M4 patch routes did not modulate active voices");
+}
+
+void testPerformanceTools()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+    gp2::PerformanceTools tools;
+    tools.prepare(sampleRate);
+    gp2::PerformanceToolSettings arpSettings;
+    arpSettings.arpeggiatorEnabled = true;
+    arpSettings.arpeggiatorDirection = gp2::ArpeggiatorDirection::upDown;
+    arpSettings.arpeggiatorOctaves = 2;
+    arpSettings.arpeggiatorGate = 0.5f;
+    arpSettings.arpeggiatorSwing = 0.25f;
+
+    juce::MidiBuffer heldNotes;
+    heldNotes.addEvent(juce::MidiMessage::noteOn(1, 48, 0.8f), 0);
+    heldNotes.addEvent(juce::MidiMessage::noteOn(1, 55, 0.8f), 0);
+    heldNotes.addEvent(juce::MidiMessage::noteOn(1, 60, 0.8f), 0);
+    juce::MidiBuffer generated;
+    auto noteOnCount = 0;
+    auto noteOffCount = 0;
+
+    for (int block = 0; block < 160; ++block)
+    {
+        tools.process(block == 0 ? heldNotes : juce::MidiBuffer {}, generated, blockSize, nullptr, arpSettings);
+
+        for (const auto metadata : generated)
+        {
+            noteOnCount += metadata.getMessage().isNoteOn() ? 1 : 0;
+            noteOffCount += metadata.getMessage().isNoteOff() ? 1 : 0;
+        }
+    }
+
+    require(noteOnCount >= 3 && noteOffCount >= 2,
+            "Arpeggiator did not emit a clocked note-on/note-off sequence");
+
+    const std::array<int, gp2::PerformanceTools::notesPerStep> chord { 48, 55, 60, 67 };
+    require(tools.setStep(3, chord, 7.0f, -0.75f), "Sequencer step edit was rejected");
+    const auto state = tools.createState();
+    gp2::PerformanceTools restored;
+    require(restored.restore(state), "Sequencer pattern state did not restore");
+    require(restored.getStepNotes(3) == chord, "Sequencer chord data did not round trip");
+
+    gp2::PerformanceToolSettings sequencerSettings;
+    sequencerSettings.sequencerEnabled = true;
+    sequencerSettings.sequencerLength = 4;
+    juce::AudioPlayHead::PositionInfo playingPosition;
+    playingPosition.setBpm(120.0);
+    playingPosition.setPpqPosition(0.75);
+    playingPosition.setIsPlaying(true);
+    const auto frame = restored.process({}, generated, blockSize, &playingPosition, sequencerSettings);
+    auto chordEvents = 0;
+
+    for (const auto metadata : generated)
+        chordEvents += metadata.getMessage().isNoteOn() ? 1 : 0;
+
+    require(chordEvents == 4 && std::abs(frame.sequencerPitchSemitones - 7.0f) < 0.001f
+                && std::abs(frame.sequencerFilterOctaves + 0.75f) < 0.001f,
+            "Sequencer chord or modulation lanes did not play at the selected step");
+
+    playingPosition.setPpqPosition(8.0);
+    playingPosition.setBpm(90.0);
+    restored.process({}, generated, blockSize, &playingPosition, sequencerSettings);
+    playingPosition.setIsPlaying(false);
+    restored.process({}, generated, blockSize, &playingPosition, sequencerSettings);
+
+    for (const auto metadata : generated)
+        require(! metadata.getMessage().isNoteOn(),
+                "Sequencer emitted a new note while transport was stopped");
+}
+
+void testPerformanceProcessorIntegration()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+    gp2::PluginProcessor processor;
+    processor.prepareToPlay(sampleRate, blockSize);
+    setParameter(processor, gp2::parameter::outputGainDb, 0.0f);
+    setParameter(processor, gp2::parameter::osc1LevelDb, -6.0f);
+    setParameter(processor, gp2::parameter::filterEnvelopeAmount, 0.0f);
+    setParameter(processor, gp2::parameter::ampAttackSeconds, 0.001f);
+    setParameter(processor, gp2::parameter::ampDecaySeconds, 0.001f);
+    setParameter(processor, gp2::parameter::ampSustain, 1.0f);
+    setParameter(processor, gp2::parameter::arpeggiatorEnabled, 1.0f);
+    setParameter(processor, gp2::parameter::arpeggiatorOctaves, 2.0f);
+    setParameter(processor, gp2::parameter::arpeggiatorGate, 0.5f);
+
+    juce::MidiBuffer chord;
+    chord.addEvent(juce::MidiMessage::noteOn(1, 48, 0.8f), 0);
+    chord.addEvent(juce::MidiMessage::noteOn(1, 55, 0.8f), 0);
+    chord.addEvent(juce::MidiMessage::noteOn(1, 60, 0.8f), 0);
+    std::vector<float> arpeggiated;
+    render(processor, blockSize, static_cast<int>(sampleRate * 0.45), chord, &arpeggiated);
+    require(getRms(arpeggiated) > 0.001f, "Arpeggiator did not drive the voice engine");
+
+    gp2::PluginProcessor sequencerProcessor;
+    sequencerProcessor.prepareToPlay(sampleRate, blockSize);
+    setParameter(sequencerProcessor, gp2::parameter::outputGainDb, 0.0f);
+    setParameter(sequencerProcessor, gp2::parameter::osc1LevelDb, -6.0f);
+    setParameter(sequencerProcessor, gp2::parameter::filterEnvelopeAmount, 0.0f);
+    setParameter(sequencerProcessor, gp2::parameter::ampAttackSeconds, 0.001f);
+    setParameter(sequencerProcessor, gp2::parameter::ampDecaySeconds, 0.001f);
+    setParameter(sequencerProcessor, gp2::parameter::ampSustain, 1.0f);
+    setParameter(sequencerProcessor, gp2::parameter::sequencerEnabled, 1.0f);
+    juce::MidiBuffer emptyMidi;
+    std::vector<float> sequenced;
+    render(sequencerProcessor, blockSize, static_cast<int>(sampleRate * 0.18), emptyMidi, &sequenced);
+    require(getRms(sequenced) > 0.001f, "Sequencer did not drive the voice engine offline");
+}
+
+void testEffectsAndOutputProtection()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 256;
+    gp2::EffectsProcessor effects;
+    effects.prepare(sampleRate, blockSize);
+    juce::AudioBuffer<float> buffer(2, blockSize);
+
+    for (int sample = 0; sample < blockSize; ++sample)
+    {
+        const auto value = 0.25f * std::sin(juce::MathConstants<float>::twoPi
+                                             * 220.0f * static_cast<float>(sample) / sampleRate);
+        buffer.setSample(0, sample, value);
+        buffer.setSample(1, sample, value);
+    }
+
+    const auto dry = buffer;
+    gp2::EffectsSettings settings;
+    settings.chorusEnabled = true;
+    settings.chorusMix = 0.55f;
+    settings.chorusRateHz = 1.2f;
+    settings.chorusDepth = 0.75f;
+    settings.delayEnabled = true;
+    settings.delayMix = 0.45f;
+    settings.delayTimeSeconds = 0.03f;
+    settings.delayFeedback = 0.65f;
+    settings.delayTone = 0.5f;
+    settings.reverbEnabled = true;
+    settings.reverbMix = 0.35f;
+    settings.reverbTime = 0.72f;
+    settings.reverbTone = 0.65f;
+    settings.outputDrive = 6.0f;
+    settings.outputCeilingDb = -3.0f;
+    const auto meter = effects.process(buffer, settings);
+    auto difference = 0.0;
+
+    for (int channel = 0; channel < 2; ++channel)
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto output = buffer.getSample(channel, sample);
+            require(std::isfinite(output) && std::abs(output) <= 0.708f,
+                    "Effects output exceeded soft-protection ceiling");
+            difference += std::abs(output - dry.getSample(channel, sample));
+        }
+
+    require(difference > 1.0 && meter.peak > 0.01f && meter.rms > 0.001f,
+            "Effects chain did not alter audio or report output metering");
+
+    auto tailPeak = 0.0f;
+
+    for (int block = 0; block < 8; ++block)
+    {
+        buffer.clear();
+        effects.process(buffer, settings);
+        tailPeak = juce::jmax(tailPeak, getPeak(buffer));
+    }
+
+    require(tailPeak > 0.0001f, "Delay/reverb tail did not continue after input stopped");
+
+    effects.reset();
+    buffer = dry;
+    gp2::EffectsSettings bypassed;
+    const auto bypassMeter = effects.process(buffer, bypassed);
+    require(std::abs(buffer.getSample(0, 20) - dry.getSample(0, 20)) < 0.0001f
+                && bypassMeter.peak > 0.01f,
+            "Bypassed effects changed the dry signal");
+
+    gp2::EffectsProcessor unpatchedEffects;
+    gp2::EffectsProcessor patchedEffects;
+    unpatchedEffects.prepare(sampleRate, 1024);
+    patchedEffects.prepare(sampleRate, 1024);
+    juce::AudioBuffer<float> unpatchedBuffer(2, 1024);
+    for (int sample = 0; sample < unpatchedBuffer.getNumSamples(); ++sample)
+    {
+        const auto value = 0.22f * std::sin(juce::MathConstants<float>::twoPi * 170.0f
+                                             * static_cast<float>(sample) / sampleRate);
+        unpatchedBuffer.setSample(0, sample, value);
+        unpatchedBuffer.setSample(1, sample, value);
+    }
+    auto patchedBuffer = unpatchedBuffer;
+    gp2::EffectsSettings modulationSettings;
+    modulationSettings.chorusEnabled = true;
+    modulationSettings.chorusMix = 0.22f;
+    modulationSettings.chorusDepth = 0.7f;
+    auto patchedSettings = modulationSettings;
+    patchedSettings.globalLfoPhase = 0.25f;
+    patchedSettings.globalLfoPatchAmounts[0] = 1.0f;
+    unpatchedEffects.process(unpatchedBuffer, modulationSettings);
+    patchedEffects.process(patchedBuffer, patchedSettings);
+    auto modulationDifference = 0.0;
+    for (int sample = 0; sample < patchedBuffer.getNumSamples(); ++sample)
+        modulationDifference += std::abs(patchedBuffer.getSample(0, sample)
+                                         - unpatchedBuffer.getSample(0, sample));
+    require(modulationDifference > 0.5, "Patched effect modulation did not alter the effect output");
+
+    gp2::EffectsProcessor monoChorus;
+    monoChorus.prepare(sampleRate, 2048);
+    juce::AudioBuffer<float> monoBuffer(1, 2048);
+    monoBuffer.clear();
+    monoBuffer.setSample(0, 0, 0.8f);
+    gp2::EffectsSettings chorusOnly;
+    chorusOnly.chorusEnabled = true;
+    chorusOnly.chorusMix = 1.0f;
+    chorusOnly.chorusDepth = 0.0f;
+    monoChorus.process(monoBuffer, chorusOnly);
+    require(monoBuffer.getMagnitude(0, 300, monoBuffer.getNumSamples() - 300) > 0.5f,
+            "Mono chorus memory did not advance");
+
+    gp2::EffectsProcessor monoDelay;
+    monoDelay.prepare(sampleRate, 2048);
+    monoBuffer.clear();
+    monoBuffer.setSample(0, 0, 0.8f);
+    gp2::EffectsSettings delayOnly;
+    delayOnly.delayEnabled = true;
+    delayOnly.delayMix = 1.0f;
+    delayOnly.delayTimeSeconds = 0.03f;
+    delayOnly.delayFeedback = 0.0f;
+    monoDelay.process(monoBuffer, delayOnly);
+    require(monoBuffer.getMagnitude(0, 1200, monoBuffer.getNumSamples() - 1200) > 0.5f,
+            "Mono delay memory did not advance");
+}
+
+void testEffectUserPath()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 256;
+    constexpr auto renderSamples = static_cast<int>(sampleRate * 0.55);
+    gp2::PluginProcessor defaults;
+    require(defaults.getParameters().getRawParameterValue(gp2::parameter::chorusEnabled)->load()
+                    < 0.5f
+                && defaults.getParameters().getRawParameterValue(gp2::parameter::delayEnabled)->load()
+                       < 0.5f
+                && defaults.getParameters().getRawParameterValue(gp2::parameter::reverbEnabled)->load()
+                       < 0.5f,
+            "Effects must remain bypassed by default");
+    require(defaults.getParameters().getRawParameterValue(gp2::parameter::chorusMix)->load() > 0.1f
+                && defaults.getParameters().getRawParameterValue(gp2::parameter::delayMix)->load() > 0.1f
+                && defaults.getParameters().getRawParameterValue(gp2::parameter::reverbMix)->load() > 0.1f,
+            "Effect mix defaults must be immediately audible when enabled");
+
+    const auto renderInit = [](const char* enabledParameter,
+                               gp2::PatchPortId patchDestination)
+    {
+        gp2::PluginProcessor processor;
+        processor.prepareToPlay(sampleRate, blockSize);
+        require(processor.applyFactoryPreset(0), "Init preset was not applied for effect rendering");
+        setParameter(processor, gp2::parameter::outputGainDb, 0.0f);
+        setParameter(processor, gp2::parameter::voiceDriftCents, 0.0f);
+        setParameter(processor, gp2::parameter::voicePanSpread, 0.0f);
+        setParameter(processor, gp2::parameter::filterEnvelopeAmount, 0.0f);
+        setParameter(processor, gp2::parameter::ampAttackSeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampDecaySeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampSustain, 1.0f);
+
+        if (enabledParameter != nullptr)
+            setParameter(processor, enabledParameter, 1.0f);
+
+        if (patchDestination != gp2::PatchPortId::count)
+        {
+            const gp2::PatchSlot patch { true,
+                                         gp2::PatchPortId::globalLfo,
+                                         patchDestination,
+                                         0.65f,
+                                         gp2::PatchConnectionMode::additive };
+            require(processor.setPatchSlot(0, patch), "Effect patch route was rejected");
+        }
+
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::noteOn(1, 60, 0.8f), 0);
+        std::vector<float> rendered;
+        render(processor, blockSize, renderSamples, midi, &rendered);
+        return rendered;
+    };
+
+    const auto meanDifference = [](const std::vector<float>& first,
+                                   const std::vector<float>& second)
+    {
+        require(first.size() == second.size() && ! first.empty(), "Effect renders are incomparable");
+        auto difference = 0.0;
+        for (size_t index = 0; index < first.size(); ++index)
+            difference += std::abs(first[index] - second[index]);
+        return difference / static_cast<double>(first.size());
+    };
+
+    const auto dry = renderInit(nullptr, gp2::PatchPortId::count);
+    require(meanDifference(dry, renderInit(gp2::parameter::chorusEnabled,
+                                           gp2::PatchPortId::count)) > 0.001,
+            "Enabling chorus from Init remained dry");
+    require(meanDifference(dry, renderInit(gp2::parameter::delayEnabled,
+                                           gp2::PatchPortId::count)) > 0.001,
+            "Enabling delay from Init remained dry");
+    require(meanDifference(dry, renderInit(gp2::parameter::reverbEnabled,
+                                           gp2::PatchPortId::count)) > 0.001,
+            "Enabling reverb from Init remained dry");
+    require(meanDifference(dry, renderInit(nullptr, gp2::PatchPortId::chorusDepth)) > 0.001,
+            "A chorus patch did not make the effect audible");
+    require(meanDifference(dry, renderInit(nullptr, gp2::PatchPortId::delayTime)) > 0.001,
+            "A delay patch did not make the effect audible");
+    require(meanDifference(dry, renderInit(nullptr, gp2::PatchPortId::reverbTime)) > 0.001,
+            "A reverb patch did not make the effect audible");
+
+    gp2::PluginProcessor metered;
+    metered.prepareToPlay(sampleRate, 512);
+    setParameter(metered, gp2::parameter::outputGainDb, -60.0f);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 60, 0.8f), 0);
+    juce::AudioBuffer<float> meteredBuffer(2, 512);
+    metered.processBlock(meteredBuffer, midi);
+    require(std::abs(metered.getOutputMeter().peak - getPeak(meteredBuffer)) < 0.000001f,
+            "Output meter does not reflect post-gain audio");
+}
+
+void testFactoryPresets()
+{
+    gp2::PluginProcessor processor;
+    require(processor.getFactoryPresetName(0) == "Init"
+                && processor.getFactoryPresetName(3) == "Pulse Study"
+                && processor.getFactoryPresetName(4) == "Velvet Crown"
+                && processor.getFactoryPresetName(33) == "Electric Suede"
+                && processor.getFactoryPresetName(34).isEmpty(),
+            "Factory preset catalogue is invalid");
+    require(processor.getNumPrograms() == gp2::PluginProcessor::factoryPresetCount,
+            "Factory presets are not exposed as host programs");
+    require(! processor.applyFactoryPreset(-1) && ! processor.applyFactoryPreset(34),
+            "Invalid factory preset index was accepted");
+    require(processor.applyFactoryPreset(2), "Factory preset was not applied");
+    require(processor.getParameters().getRawParameterValue(gp2::parameter::delayEnabled)->load() > 0.5f
+                && processor.getParameters().getRawParameterValue(gp2::parameter::reverbEnabled)->load() > 0.5f,
+            "Factory effects preset did not configure its effects");
+    require(processor.applyFactoryPreset(0), "Init factory preset was not applied");
+    require(processor.getParameters().getRawParameterValue(gp2::parameter::delayEnabled)->load() < 0.5f
+                && processor.getParameters().getRawParameterValue(gp2::parameter::reverbEnabled)->load() < 0.5f,
+            "Init factory preset did not restore dry effects defaults");
+    processor.setCurrentProgram(3);
+    require(processor.getCurrentProgram() == 3
+                && processor.getParameters().getRawParameterValue(gp2::parameter::arpeggiatorEnabled)->load()
+                       > 0.5f
+                && processor.getParameters().getRawParameterValue(gp2::parameter::sequencerEnabled)->load()
+                       < 0.5f,
+            "Host program selection did not apply the factory preset");
+    require(processor.applyFactoryPreset(14) && processor.getPatchSlot(0).active,
+            "Patched factory preset did not restore its cable configuration");
+    auto patchedPresetCount = 0;
+    for (int index = 4; index < gp2::PluginProcessor::factoryPresetCount; ++index)
+    {
+        require(processor.applyFactoryPreset(index), "Expanded factory preset was not applied");
+        if (processor.getPatchSlot(0).active)
+            ++patchedPresetCount;
+    }
+    require(patchedPresetCount == 22, "Factory patch-cable coverage changed unexpectedly");
+}
+
 void testPatchAutomationAndUndo()
 {
     constexpr auto sampleRate = 48000.0;
@@ -700,6 +1338,10 @@ void testStateRoundTripAndRejection()
                                         gp2::PatchConnectionMode::additive };
     require(! source.setPatchSlot(5, invalidPatch), "Invalid patch slot was accepted");
 
+    const std::array<int, gp2::PerformanceTools::notesPerStep> savedSequenceChord { 48, 55, 60, 67 };
+    require(source.setSequencerStep(11, savedSequenceChord, 5.5f, -0.5f),
+            "Valid sequencer step was rejected");
+
     juce::MemoryBlock state;
     source.getStateInformation(state);
 
@@ -729,6 +1371,8 @@ void testStateRoundTripAndRejection()
                 < 0.001f,
             "State did not restore patch amount automation");
     require(! restoredPatches[5].active, "Rejected patch slot changed patch state");
+    require(restored.getSequencerStepNotes(11) == savedSequenceChord,
+            "State did not restore sequencer chord data");
 
     auto* restoredParameter = restored.getParameters().getParameter(gp2::parameter::outputGainDb);
     restoredParameter->setValueNotifyingHost(restoredParameter->convertTo0to1(-24.0f));
@@ -765,6 +1409,17 @@ void testStateRoundTripAndRejection()
     restored.setStateInformation(malformedData.getData(), static_cast<int>(malformedData.getSize()));
     require(restored.getPatchSlots()[4].source == validPatch.source,
             "Malformed patch state altered the current patch slots");
+
+    auto malformedPerformanceState = juce::ValueTree::readFromData(state.getData(), state.getSize());
+    malformedPerformanceState.removeChild(
+        malformedPerformanceState.getChildWithName("performanceTools"), nullptr);
+    juce::MemoryBlock malformedPerformanceData;
+    juce::MemoryOutputStream malformedPerformanceStream(malformedPerformanceData, false);
+    malformedPerformanceState.writeToStream(malformedPerformanceStream);
+    restored.setStateInformation(malformedPerformanceData.getData(),
+                                 static_cast<int>(malformedPerformanceData.getSize()));
+    require(restored.getSequencerStepNotes(11) == savedSequenceChord,
+            "Malformed performance state altered the current sequencer pattern");
 
     auto schema2State = juce::ValueTree::readFromData(state.getData(), state.getSize());
     schema2State.setProperty(gp2::parameter::schemaVersion, 2, nullptr);
@@ -1148,7 +1803,7 @@ void testEditorConstruction()
     gp2::PluginProcessor processor;
     std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorAndMakeActive());
     require(editor != nullptr, "Editor construction returned null");
-    require(editor->getWidth() >= 1020 && editor->getHeight() >= 560,
+    require(editor->getWidth() >= 1220 && editor->getHeight() >= 560,
             "Editor does not honour its minimum usable dimensions");
     processor.editorBeingDeleted(editor.get());
     editor.reset();
@@ -1159,7 +1814,7 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     using Test = std::pair<const char*, void (*)()>;
-    const std::array<Test, 21> tests {
+    const std::array<Test, 29> tests {
         Test { "Parameter layout", &testParameterLayout },
         Test { "Patch-port contract", &testPatchPortContract },
         Test { "Patch graph validation", &testPatchGraphValidation },
@@ -1172,6 +1827,14 @@ int main()
         Test { "Filter routing modes", &testFilterRoutingModes },
         Test { "Per-voice LFO", &testPerVoiceLfo },
         Test { "Global LFO", &testGlobalLfo },
+        Test { "Auxiliary envelope", &testAuxiliaryEnvelope },
+        Test { "Poly Mod", &testPolyMod },
+        Test { "M4 patch routes", &testM4PatchRoutes },
+        Test { "Performance tools", &testPerformanceTools },
+        Test { "Performance processor integration", &testPerformanceProcessorIntegration },
+        Test { "Effects and output protection", &testEffectsAndOutputProtection },
+        Test { "Effect user path", &testEffectUserPath },
+        Test { "Factory presets", &testFactoryPresets },
         Test { "Patch automation and undo", &testPatchAutomationAndUndo },
         Test { "State round trip", &testStateRoundTripAndRejection },
         Test { "Audio rendering", &testAudioRendering },

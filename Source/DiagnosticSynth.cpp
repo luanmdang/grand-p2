@@ -47,29 +47,50 @@ bool MonophonicVoice::Oscillator::advance(double frequencyHz,
                                           double sampleRate,
                                           OscillatorWaveform waveform,
                                           float pulseWidth,
+                                          float shape,
                                           float& sample) noexcept
 {
     const auto phaseIncrement = juce::jlimit(0.0, 0.49, frequencyHz / sampleRate);
     const auto safePulseWidth = juce::jlimit(0.05f, 0.95f, pulseWidth);
-
-    switch (waveform)
+    const auto sampleWaveform = [this, phaseIncrement, safePulseWidth](OscillatorWaveform waveformToSample)
     {
-        case OscillatorWaveform::triangle:
-            sample = bandLimitedTriangle(phase, phaseIncrement);
-            break;
-
-        case OscillatorWaveform::saw:
-            sample = static_cast<float>(2.0 * phase - 1.0) - polyBlep(phase, phaseIncrement);
-            break;
-
-        case OscillatorWaveform::pulse:
+        switch (waveformToSample)
         {
-            sample = phase < safePulseWidth ? 1.0f : -1.0f;
-            sample += polyBlep(phase, phaseIncrement);
-            const auto fallingEdgePhase = std::fmod(phase + 1.0 - safePulseWidth, 1.0);
-            sample -= polyBlep(fallingEdgePhase, phaseIncrement);
-            break;
+            case OscillatorWaveform::triangle:
+                return bandLimitedTriangle(phase, phaseIncrement);
+
+            case OscillatorWaveform::saw:
+                return static_cast<float>(2.0 * phase - 1.0) - polyBlep(phase, phaseIncrement);
+
+            case OscillatorWaveform::pulse:
+            {
+                auto pulseSample = phase < safePulseWidth ? 1.0f : -1.0f;
+                pulseSample += polyBlep(phase, phaseIncrement);
+                const auto fallingEdgePhase = std::fmod(phase + 1.0 - safePulseWidth, 1.0);
+                pulseSample -= polyBlep(fallingEdgePhase, phaseIncrement);
+                return pulseSample;
+            }
         }
+
+        return 0.0f;
+    };
+
+    sample = sampleWaveform(waveform);
+    const auto safeShape = juce::jlimit(-1.0f, 1.0f, shape);
+
+    if (safeShape > 0.0f)
+    {
+        const auto brighterWaveform = waveform == OscillatorWaveform::triangle
+                                          ? OscillatorWaveform::saw
+                                          : OscillatorWaveform::pulse;
+        sample += (sampleWaveform(brighterWaveform) - sample) * safeShape;
+    }
+    else if (safeShape < 0.0f)
+    {
+        const auto softerWaveform = waveform == OscillatorWaveform::pulse
+                                        ? OscillatorWaveform::saw
+                                        : OscillatorWaveform::triangle;
+        sample += (sampleWaveform(softerWaveform) - sample) * -safeShape;
     }
 
     phase += phaseIncrement;
@@ -106,6 +127,72 @@ void MonophonicVoice::OneSampleFeedback::pushSample(int channel, float sample) n
     delayedSamples[static_cast<size_t>(channel % 2)] = std::isfinite(sample) ? std::tanh(sample) : 0.0f;
 }
 
+void MonophonicVoice::LoopableAdEnvelope::setSampleRate(double newSampleRate) noexcept
+{
+    sampleRate = newSampleRate > 0.0 ? newSampleRate : 44100.0;
+}
+
+void MonophonicVoice::LoopableAdEnvelope::setParameters(float attackSeconds,
+                                                         float decaySeconds,
+                                                         bool shouldLoop) noexcept
+{
+    attack = juce::jlimit(0.001f, 5.0f, attackSeconds);
+    decay = juce::jlimit(0.001f, 5.0f, decaySeconds);
+    loopEnabled = shouldLoop;
+}
+
+void MonophonicVoice::LoopableAdEnvelope::noteOn() noexcept
+{
+    value = 0.0f;
+    gateHeld = true;
+    stage = Stage::attack;
+}
+
+void MonophonicVoice::LoopableAdEnvelope::noteOff() noexcept
+{
+    gateHeld = false;
+}
+
+void MonophonicVoice::LoopableAdEnvelope::reset() noexcept
+{
+    value = 0.0f;
+    gateHeld = false;
+    stage = Stage::idle;
+}
+
+float MonophonicVoice::LoopableAdEnvelope::getNextSample() noexcept
+{
+    switch (stage)
+    {
+        case Stage::idle:
+            return 0.0f;
+
+        case Stage::attack:
+            value += 1.0f / juce::jmax(1.0, sampleRate * static_cast<double>(attack));
+
+            if (value >= 1.0f)
+            {
+                value = 1.0f;
+                stage = Stage::decay;
+            }
+
+            break;
+
+        case Stage::decay:
+            value -= 1.0f / juce::jmax(1.0, sampleRate * static_cast<double>(decay));
+
+            if (value <= 0.0f)
+            {
+                value = 0.0f;
+                stage = loopEnabled && gateHeld ? Stage::attack : Stage::idle;
+            }
+
+            break;
+    }
+
+    return value;
+}
+
 void MonophonicVoice::startNote(int midiNoteNumber,
                                 float velocity,
                                 juce::SynthesiserSound*,
@@ -114,12 +201,15 @@ void MonophonicVoice::startNote(int midiNoteNumber,
     setPitchTarget(midiNoteNumber, velocity, currentPitchWheelPosition);
     oscillator1.reset();
     oscillator2.reset();
+    lastOscillator2Sample = 0.0f;
     voiceLfoPhase = 0.0;
     lowPassFilter.reset();
     highPassFilter.reset();
     filterFeedback.reset();
+    lastOscillator2Sample = 0.0f;
     ampEnvelope.noteOn();
     filterEnvelope.noteOn();
+    auxEnvelope.noteOn();
 }
 
 void MonophonicVoice::retargetNote(int midiNoteNumber,
@@ -135,11 +225,13 @@ void MonophonicVoice::stopNote(float, bool allowTailOff)
     {
         ampEnvelope.noteOff();
         filterEnvelope.noteOff();
+        auxEnvelope.noteOff();
         return;
     }
 
     ampEnvelope.reset();
     filterEnvelope.reset();
+    auxEnvelope.reset();
     lowPassFilter.reset();
     highPassFilter.reset();
     filterFeedback.reset();
@@ -163,6 +255,7 @@ void MonophonicVoice::setCurrentPlaybackSampleRate(double newRate)
     juce::SynthesiserVoice::setCurrentPlaybackSampleRate(newRate);
     ampEnvelope.setSampleRate(newRate);
     filterEnvelope.setSampleRate(newRate);
+    auxEnvelope.setSampleRate(newRate);
     midiPitch.reset(newRate, settings.voiceGlideSeconds);
     midiPitch.setCurrentAndTargetValue(lastMidiPitch);
     configuredGlideSeconds = settings.voiceGlideSeconds;
@@ -241,19 +334,62 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
         const auto globalLfoFilter = settings.globalLfoFilterAmount == 0.0f
                                          ? 0.0f
                                          : globalLfo * settings.globalLfoFilterAmount * 5.0f;
+        const auto auxEnvelopeValue = auxEnvelope.getNextSample();
+        const auto auxEnvelopePitch = auxEnvelopeValue * settings.auxEnvelopePitchSemitones;
+        const auto auxEnvelopeFilter = auxEnvelopeValue * settings.auxEnvelopeFilterAmount * 5.0f;
+        const auto filterEnvelopeValue = filterEnvelope.getNextSample();
+        const auto oscillator2PolyPitch = lastOscillator2Sample
+                                          * settings.polyModOscillator2PitchSemitones;
+        const auto filterEnvelopePolyPitch = filterEnvelopeValue
+                                              * settings.polyModFilterEnvelopePitchSemitones;
+        const auto patchOscillator2Pitch = lastOscillator2Sample
+                                           * settings.patchOscillator2PitchSemitones;
+        const auto patchFilterEnvelopePitch = filterEnvelopeValue
+                                              * settings.patchFilterEnvelopePitchSemitones;
+        const auto patchAuxiliaryEnvelopePitch = auxEnvelopeValue
+                                                 * settings.patchAuxiliaryEnvelopePitchSemitones;
+        const auto patchVoiceLfoPitch = voiceLfo * settings.patchVoiceLfoPitchSemitones;
+        const auto patchGlobalLfoPitch = globalLfo * settings.patchGlobalLfoPitchSemitones;
+        const auto oscillator1PulseWidth = juce::jlimit(
+            0.05f,
+            0.95f,
+            settings.osc1PulseWidth + lastOscillator2Sample * settings.polyModOscillator2PulseWidth
+                + filterEnvelopeValue * settings.polyModFilterEnvelopePulseWidth
+                + lastOscillator2Sample * settings.patchOscillator2PulseWidth
+                + filterEnvelopeValue * settings.patchFilterEnvelopePulseWidth
+                + auxEnvelopeValue * settings.patchAuxiliaryEnvelopePulseWidth
+                + voiceLfo * settings.patchVoiceLfoPulseWidth
+                + globalLfo * settings.patchGlobalLfoPulseWidth);
+        const auto oscillator1Shape = juce::jlimit(
+            -1.0f,
+            1.0f,
+            settings.osc1Shape + lastOscillator2Sample * settings.polyModOscillator2Shape
+                + filterEnvelopeValue * settings.polyModFilterEnvelopeShape
+                + lastOscillator2Sample * settings.patchOscillator2Shape
+                + filterEnvelopeValue * settings.patchFilterEnvelopeShape
+                + auxEnvelopeValue * settings.patchAuxiliaryEnvelopeShape
+                + voiceLfo * settings.patchVoiceLfoShape + globalLfo * settings.patchGlobalLfoShape);
         voiceLfoPhase = std::fmod(voiceLfoPhase + settings.voiceLfoRateHz / getSampleRate(), 1.0);
         const auto currentMidiPitch = midiPitch.getNextValue();
         lastMidiPitch = currentMidiPitch;
         hasLastMidiPitch = true;
         const auto oscillator1Frequency = getOscillatorFrequency(currentMidiPitch + voiceLfoPitch
-                                                                      + globalLfoPitch,
+                                                                      + globalLfoPitch + auxEnvelopePitch
+                                                                      + oscillator2PolyPitch
+                                                                      + filterEnvelopePolyPitch
+                                                                      + patchOscillator2Pitch
+                                                                      + patchFilterEnvelopePitch
+                                                                      + patchAuxiliaryEnvelopePitch
+                                                                      + patchVoiceLfoPitch
+                                                                      + patchGlobalLfoPitch
+                                                                      + settings.sequencerPitchSemitones,
                                                                   settings.osc1Octave,
                                                                   settings.osc1Semitone,
                                                                   settings.osc1FineCents);
         const auto oscillator2Frequency = settings.osc2LowFrequency
                                               ? static_cast<double>(settings.osc2LowFrequencyRateHz)
                                               : getOscillatorFrequency(currentMidiPitch + voiceLfoPitch
-                                                                           + globalLfoPitch,
+                                                                           + globalLfoPitch + auxEnvelopePitch,
                                                                        settings.osc2Octave,
                                                                        settings.osc2Semitone,
                                                                        settings.osc2FineCents);
@@ -262,7 +398,8 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
             oscillator1Frequency,
             getSampleRate(),
             settings.osc1Waveform,
-            settings.osc1PulseWidth,
+            oscillator1PulseWidth,
+            oscillator1Shape,
             oscillator1Sample);
 
         if (settings.osc2HardSync && oscillator1Wrapped)
@@ -273,7 +410,9 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
                             getSampleRate(),
                             settings.osc2Waveform,
                             settings.osc2PulseWidth,
+                            0.0f,
                             oscillator2Sample);
+        lastOscillator2Sample = oscillator2Sample;
 
         const auto subSample = oscillator1.getPhase() < 0.5 ? 1.0f : -1.0f;
         const auto mixedSample = oscillator1Sample * oscillator1Gain
@@ -287,7 +426,27 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
             filterEnvelopeAmount = settings.filterEnvelopeCutoffAdditiveAmount
                                    + settings.filterEnvelopeCutoffReplaceAmount;
 
-        const auto envelopeOctaves = filterEnvelopeAmount * filterEnvelope.getNextSample() * 5.0f;
+        const auto envelopeOctaves = filterEnvelopeAmount * filterEnvelopeValue * 5.0f;
+        const auto oscillator2PolyLowPass = oscillator2Sample
+                                             * settings.polyModOscillator2LowPassAmount * 5.0f;
+        const auto filterEnvelopePolyLowPass = filterEnvelopeValue
+                                                * settings.polyModFilterEnvelopeLowPassAmount * 5.0f;
+        const auto oscillator2PolyHighPass = oscillator2Sample
+                                              * settings.polyModOscillator2HighPassAmount * 5.0f;
+        const auto filterEnvelopePolyHighPass = filterEnvelopeValue
+                                                 * settings.polyModFilterEnvelopeHighPassAmount * 5.0f;
+        const auto patchOscillator2HighPass = oscillator2Sample
+                                              * settings.patchOscillator2HighPassAmount * 5.0f;
+        const auto patchFilterEnvelopeHighPass = filterEnvelopeValue
+                                                 * settings.patchFilterEnvelopeHighPassAmount * 5.0f;
+        const auto patchAuxiliaryEnvelopeLowPass = auxEnvelopeValue
+                                                    * settings.patchAuxiliaryEnvelopeLowPassAmount * 5.0f;
+        const auto patchAuxiliaryEnvelopeHighPass = auxEnvelopeValue
+                                                     * settings.patchAuxiliaryEnvelopeHighPassAmount * 5.0f;
+        const auto patchVoiceLfoLowPass = voiceLfo * settings.patchVoiceLfoLowPassAmount * 5.0f;
+        const auto patchVoiceLfoHighPass = voiceLfo * settings.patchVoiceLfoHighPassAmount * 5.0f;
+        const auto patchGlobalLfoLowPass = globalLfo * settings.patchGlobalLfoLowPassAmount * 5.0f;
+        const auto patchGlobalLfoHighPass = globalLfo * settings.patchGlobalLfoHighPassAmount * 5.0f;
         const auto modWheelOctaves = settings.modWheel * settings.modWheelCutoffAmount * 5.0f;
         const auto audioRateOctaves = juce::jlimit(-2.0f,
                                                    2.0f,
@@ -296,16 +455,29 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
         const auto rawCutoff = settings.filterCutoffHz
                                * std::pow(2.0f,
                                           envelopeOctaves + keyTrackingOctaves + modWheelOctaves
-                                              + audioRateOctaves + voiceLfoFilter + globalLfoFilter);
+                                              + audioRateOctaves + voiceLfoFilter + globalLfoFilter
+                                              + auxEnvelopeFilter + oscillator2PolyLowPass
+                                              + filterEnvelopePolyLowPass + patchAuxiliaryEnvelopeLowPass
+                                              + patchVoiceLfoLowPass + patchGlobalLfoLowPass
+                                              + settings.sequencerFilterOctaves);
         const auto cutoff = std::isfinite(rawCutoff)
                                 ? juce::jlimit(20.0f,
                                                static_cast<float>(getSampleRate() * 0.45),
                                                rawCutoff)
                                 : 20.0f;
-        const auto highPassCutoff = std::isfinite(settings.highPassCutoffHz)
+        const auto rawHighPassCutoff = settings.highPassCutoffHz
+                                       * std::pow(2.0f,
+                                                  oscillator2PolyHighPass
+                                                      + filterEnvelopePolyHighPass
+                                                      + patchOscillator2HighPass
+                                                      + patchFilterEnvelopeHighPass
+                                                      + patchAuxiliaryEnvelopeHighPass
+                                                      + patchVoiceLfoHighPass
+                                                      + patchGlobalLfoHighPass);
+        const auto highPassCutoff = std::isfinite(rawHighPassCutoff)
                                         ? juce::jlimit(20.0f,
                                                        static_cast<float>(getSampleRate() * 0.45),
-                                                       settings.highPassCutoffHz)
+                                                       rawHighPassCutoff)
                                         : 20.0f;
         const auto ampLevel = std::isfinite(settings.velocityAmpAmount)
                                   ? noteLevel * settings.velocityAmpAmount
@@ -367,6 +539,9 @@ void MonophonicVoice::updateEnvelopeParameters()
 {
     ampEnvelope.setParameters(settings.ampEnvelope);
     filterEnvelope.setParameters(settings.filterEnvelope);
+    auxEnvelope.setParameters(settings.auxEnvelopeAttackSeconds,
+                              settings.auxEnvelopeDecaySeconds,
+                              settings.auxEnvelopeLoop);
 }
 
 double MonophonicVoice::getOscillatorFrequency(double midiPitchToUse,

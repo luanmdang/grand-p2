@@ -62,6 +62,9 @@ std::optional<PatchNode> getSourceNode(PatchPortId port) noexcept
         case PatchPortId::oscillator2Audio: return PatchNode::oscillator2;
         case PatchPortId::filterEnvelope: return PatchNode::filterEnvelope;
         case PatchPortId::amplifierEnvelope: return PatchNode::amplifierEnvelope;
+        case PatchPortId::auxiliaryEnvelope: return PatchNode::auxiliaryEnvelope;
+        case PatchPortId::voiceLfo: return PatchNode::voiceLfo;
+        case PatchPortId::globalLfo: return PatchNode::globalLfo;
         case PatchPortId::notePitch:
         case PatchPortId::velocity:
         case PatchPortId::modWheel:
@@ -75,13 +78,26 @@ std::optional<PatchNode> getDestinationNode(PatchPortId port) noexcept
     switch (port)
     {
         case PatchPortId::oscillator1Pitch:
-        case PatchPortId::oscillator1PulseWidth: return PatchNode::oscillator1;
+        case PatchPortId::oscillator1PulseWidth:
+        case PatchPortId::oscillator1Shape: return PatchNode::oscillator1;
         case PatchPortId::oscillator2Pitch:
         case PatchPortId::oscillator2SyncGate: return PatchNode::oscillator2;
         case PatchPortId::filterCutoff:
+        case PatchPortId::highPassCutoff:
         case PatchPortId::filterResonance: return PatchNode::filter;
         case PatchPortId::amplifierLevel:
         case PatchPortId::voicePan: return PatchNode::amplifier;
+        case PatchPortId::chorusMix:
+        case PatchPortId::chorusRate:
+        case PatchPortId::chorusDepth:
+        case PatchPortId::delayMix:
+        case PatchPortId::delayTime:
+        case PatchPortId::delayFeedback:
+        case PatchPortId::delayTone:
+        case PatchPortId::reverbMix:
+        case PatchPortId::reverbTime:
+        case PatchPortId::reverbTone:
+        case PatchPortId::outputDrive: return PatchNode::effects;
         default: return std::nullopt;
     }
 }
@@ -389,6 +405,19 @@ float compileOscillator2AudioCutoffAmount(
     for (const auto& slot : slots)
         if (slot.active && slot.source == PatchPortId::oscillator2Audio
             && slot.destination == PatchPortId::filterCutoff)
+            amount += slot.amount;
+
+    return juce::jlimit(-1.0f, 1.0f, amount);
+}
+
+float compilePatchAmount(std::span<const PatchSlot, PatchSlotBank::maximumSlots> slots,
+                         PatchPortId source,
+                         PatchPortId destination) noexcept
+{
+    auto amount = 0.0f;
+
+    for (const auto& slot : slots)
+        if (slot.active && slot.source == source && slot.destination == destination)
             amount += slot.amount;
 
     return juce::jlimit(-1.0f, 1.0f, amount);

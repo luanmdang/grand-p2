@@ -38,6 +38,7 @@ struct DryVoiceSettings
     float osc1Semitone = 0.0f;
     float osc1FineCents = 0.0f;
     float osc1PulseWidth = 0.5f;
+    float osc1Shape = 0.0f;
     float osc1LevelDb = -8.0f;
 
     OscillatorWaveform osc2Waveform = OscillatorWaveform::saw;
@@ -74,6 +75,46 @@ struct DryVoiceSettings
     float globalLfoPitchSemitones = 0.0f;
     float globalLfoFilterAmount = 0.0f;
     float globalLfoPhase = 0.0f;
+    float auxEnvelopeAttackSeconds = 0.02f;
+    float auxEnvelopeDecaySeconds = 0.25f;
+    bool auxEnvelopeLoop = false;
+    float auxEnvelopePitchSemitones = 0.0f;
+    float auxEnvelopeFilterAmount = 0.0f;
+    float polyModOscillator2PitchSemitones = 0.0f;
+    float polyModOscillator2PulseWidth = 0.0f;
+    float polyModOscillator2Shape = 0.0f;
+    float polyModOscillator2LowPassAmount = 0.0f;
+    float polyModOscillator2HighPassAmount = 0.0f;
+    float polyModFilterEnvelopePitchSemitones = 0.0f;
+    float polyModFilterEnvelopePulseWidth = 0.0f;
+    float polyModFilterEnvelopeShape = 0.0f;
+    float polyModFilterEnvelopeLowPassAmount = 0.0f;
+    float polyModFilterEnvelopeHighPassAmount = 0.0f;
+    float patchOscillator2PitchSemitones = 0.0f;
+    float patchOscillator2PulseWidth = 0.0f;
+    float patchOscillator2Shape = 0.0f;
+    float patchOscillator2HighPassAmount = 0.0f;
+    float patchFilterEnvelopePitchSemitones = 0.0f;
+    float patchFilterEnvelopePulseWidth = 0.0f;
+    float patchFilterEnvelopeShape = 0.0f;
+    float patchFilterEnvelopeHighPassAmount = 0.0f;
+    float patchAuxiliaryEnvelopePitchSemitones = 0.0f;
+    float patchAuxiliaryEnvelopePulseWidth = 0.0f;
+    float patchAuxiliaryEnvelopeShape = 0.0f;
+    float patchAuxiliaryEnvelopeLowPassAmount = 0.0f;
+    float patchAuxiliaryEnvelopeHighPassAmount = 0.0f;
+    float patchVoiceLfoPitchSemitones = 0.0f;
+    float patchVoiceLfoPulseWidth = 0.0f;
+    float patchVoiceLfoShape = 0.0f;
+    float patchVoiceLfoLowPassAmount = 0.0f;
+    float patchVoiceLfoHighPassAmount = 0.0f;
+    float patchGlobalLfoPitchSemitones = 0.0f;
+    float patchGlobalLfoPulseWidth = 0.0f;
+    float patchGlobalLfoShape = 0.0f;
+    float patchGlobalLfoLowPassAmount = 0.0f;
+    float patchGlobalLfoHighPassAmount = 0.0f;
+    float sequencerPitchSemitones = 0.0f;
+    float sequencerFilterOctaves = 0.0f;
     juce::ADSR::Parameters filterEnvelope { 0.02f, 0.18f, 0.0f, 0.25f };
     juce::ADSR::Parameters ampEnvelope { 0.01f, 0.12f, 0.8f, 0.3f };
     float voicePanSpread = 0.65f;
@@ -119,6 +160,7 @@ private:
                      double sampleRate,
                      OscillatorWaveform waveform,
                      float pulseWidth,
+                     float shape,
                      float& sample) noexcept;
         void reset() noexcept { phase = 0.0; }
         double getPhase() const noexcept { return phase; }
@@ -138,6 +180,33 @@ private:
         std::array<float, 2> delayedSamples {};
     };
 
+    class LoopableAdEnvelope
+    {
+    public:
+        void setSampleRate(double newSampleRate) noexcept;
+        void setParameters(float attackSeconds, float decaySeconds, bool shouldLoop) noexcept;
+        void noteOn() noexcept;
+        void noteOff() noexcept;
+        void reset() noexcept;
+        float getNextSample() noexcept;
+
+    private:
+        enum class Stage
+        {
+            idle,
+            attack,
+            decay
+        };
+
+        double sampleRate = 44100.0;
+        float attack = 0.02f;
+        float decay = 0.25f;
+        float value = 0.0f;
+        bool loopEnabled = false;
+        bool gateHeld = false;
+        Stage stage = Stage::idle;
+    };
+
     void updateEnvelopeParameters();
     double getOscillatorFrequency(double midiPitch, float octave, float semitone, float fineCents) const;
     void setPitchTarget(int midiNoteNumber, float velocity, int currentPitchWheelPosition);
@@ -146,6 +215,7 @@ private:
     DryVoiceSettings settings;
     juce::ADSR ampEnvelope;
     juce::ADSR filterEnvelope;
+    LoopableAdEnvelope auxEnvelope;
     juce::dsp::StateVariableTPTFilter<float> lowPassFilter;
     juce::dsp::StateVariableTPTFilter<float> highPassFilter;
     OneSampleFeedback filterFeedback;
@@ -161,6 +231,7 @@ private:
     bool hasLastMidiPitch = false;
     float configuredGlideSeconds = 0.0f;
     double voiceLfoPhase = 0.0;
+    float lastOscillator2Sample = 0.0f;
     std::uint32_t noiseState = 0x4c55534bu;
 };
 

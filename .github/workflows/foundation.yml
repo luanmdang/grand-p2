@@ -38,9 +38,9 @@ jobs:
 
       - name: Validate VST3 and AU
         run: |
-          "pluginval/pluginval.app/Contents/MacOS/pluginval" --strictness-level 5 "build/macos-universal-release/GrandProphet2_artefacts/Release/VST3/Grand Prophet 2.vst3"
+          "pluginval/pluginval.app/Contents/MacOS/pluginval" --strictness-level 5 "build/macos-universal-release/GrandProphet2_artefacts/Release/VST3/GRAND P2.vst3"
           mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
-          ditto "build/macos-universal-release/GrandProphet2_artefacts/Release/AU/Grand Prophet 2.component" "$HOME/Library/Audio/Plug-Ins/Components/Grand Prophet 2.component"
+          ditto "build/macos-universal-release/GrandProphet2_artefacts/Release/AU/GRAND P2.component" "$HOME/Library/Audio/Plug-Ins/Components/GRAND P2.component"
           killall -9 AudioComponentRegistrar || true
           auval -v aumu Gp02 Lski
 

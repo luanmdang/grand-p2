@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(GrandProphet2 VERSION 0.9.0 LANGUAGES CXX)
+project(GrandProphet2 VERSION 0.14.0 LANGUAGES CXX)
 
 option(GP2_COPY_PLUGIN_AFTER_BUILD "Copy plug-in bundles to system plug-in folders" OFF)
 
@@ -18,9 +18,13 @@ endif()
 
 set(GP2_COMMON_SOURCES
     Source/DiagnosticSynth.cpp
+    Source/EffectsProcessor.cpp
+    Source/PerformanceTools.cpp
     Source/PatchPort.cpp
     Source/PatchSlots.cpp
-    Source/PluginProcessor.cpp)
+    Source/PluginProcessor.cpp
+    Source/DesignLookAndFeel.cpp
+    Source/DesignLookAndFeel.h)
 
 juce_add_plugin(GrandProphet2
     COMPANY_NAME "LUSKII"
@@ -34,8 +38,12 @@ juce_add_plugin(GrandProphet2
     PLUGIN_MANUFACTURER_CODE Lski
     PLUGIN_CODE Gp02
     FORMATS ${GP2_PLUGIN_FORMATS}
-    PRODUCT_NAME "Grand Prophet 2"
+    PRODUCT_NAME "GRAND P2"
     VST3_CATEGORIES Instrument Synth)
+
+juce_add_binary_data(GrandProphet2Assets
+    SOURCES
+        Source/Assets/manual_chassis.png)
 
 target_sources(GrandProphet2
     PRIVATE
@@ -48,19 +56,20 @@ target_include_directories(GrandProphet2
 
 target_link_libraries(GrandProphet2
     PRIVATE
+        GrandProphet2Assets
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags)
 
-# Grand Prophet 2 has never shipped as VST2. Keep VST3 parameter identities independent
+# GRAND P2 has never shipped as VST2. Keep VST3 parameter identities independent
 # rather than enabling JUCE's VST2 replacement compatibility mode.
 target_compile_definitions(GrandProphet2
     PUBLIC
         JUCE_VST3_CAN_REPLACE_VST2=0)
 
 juce_add_console_app(GrandProphet2Tests
-    PRODUCT_NAME "Grand Prophet 2 Tests")
+    PRODUCT_NAME "GRAND P2 Tests")
 
 target_sources(GrandProphet2Tests
     PRIVATE
@@ -78,12 +87,21 @@ target_compile_definitions(GrandProphet2Tests
 
 target_link_libraries(GrandProphet2Tests
     PRIVATE
+        GrandProphet2Assets
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags)
 
+# Universal Release test executables are ad-hoc signed so they can execute natively on
+# Apple Silicon before the credentialed distribution-signing stage.
+if(APPLE)
+    add_custom_command(TARGET GrandProphet2Tests POST_BUILD
+        COMMAND codesign --force --sign - $<TARGET_FILE:GrandProphet2Tests>
+        VERBATIM)
+endif()
+
 juce_add_console_app(GrandProphet2Stress
-    PRODUCT_NAME "Grand Prophet 2 Stress")
+    PRODUCT_NAME "GRAND P2 Stress")
 
 target_sources(GrandProphet2Stress
     PRIVATE
@@ -101,6 +119,7 @@ target_compile_definitions(GrandProphet2Stress
 
 target_link_libraries(GrandProphet2Stress
     PRIVATE
+        GrandProphet2Assets
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_recommended_config_flags

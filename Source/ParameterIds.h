@@ -32,6 +32,7 @@ inline constexpr auto osc1Octave = "osc1.octave";
 inline constexpr auto osc1Semitone = "osc1.semitone";
 inline constexpr auto osc1FineCents = "osc1.fineCents";
 inline constexpr auto osc1PulseWidth = "osc1.pulseWidth";
+inline constexpr auto osc1Shape = "osc1.shape";
 inline constexpr auto osc1LevelDb = "osc1.levelDb";
 
 inline constexpr auto osc2Waveform = "osc2.waveform";
@@ -76,8 +77,51 @@ inline constexpr auto globalLfoRateHz = "mod.globalLfoRateHz";
 inline constexpr auto globalLfoSync = "mod.globalLfoSync";
 inline constexpr auto globalLfoPitchSemitones = "mod.globalLfoPitchSemitones";
 inline constexpr auto globalLfoFilterAmount = "mod.globalLfoFilterAmount";
+inline constexpr auto auxEnvelopeAttackSeconds = "mod.auxEnvelopeAttackSeconds";
+inline constexpr auto auxEnvelopeDecaySeconds = "mod.auxEnvelopeDecaySeconds";
+inline constexpr auto auxEnvelopeLoop = "mod.auxEnvelopeLoop";
+inline constexpr auto auxEnvelopePitchSemitones = "mod.auxEnvelopePitchSemitones";
+inline constexpr auto auxEnvelopeFilterAmount = "mod.auxEnvelopeFilterAmount";
+inline constexpr auto polyModOscillator2PitchSemitones = "mod.poly.oscillator2PitchSemitones";
+inline constexpr auto polyModOscillator2PulseWidth = "mod.poly.oscillator2PulseWidth";
+inline constexpr auto polyModOscillator2Shape = "mod.poly.oscillator2Shape";
+inline constexpr auto polyModOscillator2LowPassAmount = "mod.poly.oscillator2LowPassAmount";
+inline constexpr auto polyModOscillator2HighPassAmount = "mod.poly.oscillator2HighPassAmount";
+inline constexpr auto polyModFilterEnvelopePitchSemitones = "mod.poly.filterEnvelopePitchSemitones";
+inline constexpr auto polyModFilterEnvelopePulseWidth = "mod.poly.filterEnvelopePulseWidth";
+inline constexpr auto polyModFilterEnvelopeShape = "mod.poly.filterEnvelopeShape";
+inline constexpr auto polyModFilterEnvelopeLowPassAmount = "mod.poly.filterEnvelopeLowPassAmount";
+inline constexpr auto polyModFilterEnvelopeHighPassAmount = "mod.poly.filterEnvelopeHighPassAmount";
 
-inline constexpr int currentStateSchemaVersion = 3;
+inline constexpr auto arpeggiatorEnabled = "performance.arpeggiator.enabled";
+inline constexpr auto arpeggiatorLatch = "performance.arpeggiator.latch";
+inline constexpr auto arpeggiatorDirection = "performance.arpeggiator.direction";
+inline constexpr auto arpeggiatorOctaves = "performance.arpeggiator.octaves";
+inline constexpr auto arpeggiatorGate = "performance.arpeggiator.gate";
+inline constexpr auto arpeggiatorSwing = "performance.arpeggiator.swing";
+inline constexpr auto sequencerEnabled = "performance.sequencer.enabled";
+inline constexpr auto sequencerLength = "performance.sequencer.length";
+inline constexpr auto sequencerGate = "performance.sequencer.gate";
+inline constexpr auto sequencerSwing = "performance.sequencer.swing";
+
+inline constexpr auto chorusEnabled = "effects.chorus.enabled";
+inline constexpr auto chorusMix = "effects.chorus.mix";
+inline constexpr auto chorusRateHz = "effects.chorus.rateHz";
+inline constexpr auto chorusDepth = "effects.chorus.depth";
+inline constexpr auto delayEnabled = "effects.delay.enabled";
+inline constexpr auto delayMix = "effects.delay.mix";
+inline constexpr auto delayTimeSeconds = "effects.delay.timeSeconds";
+inline constexpr auto delayFeedback = "effects.delay.feedback";
+inline constexpr auto delayTone = "effects.delay.tone";
+inline constexpr auto delayPingPong = "effects.delay.pingPong";
+inline constexpr auto reverbEnabled = "effects.reverb.enabled";
+inline constexpr auto reverbMix = "effects.reverb.mix";
+inline constexpr auto reverbTime = "effects.reverb.time";
+inline constexpr auto reverbTone = "effects.reverb.tone";
+inline constexpr auto outputDrive = "output.drive";
+inline constexpr auto outputCeilingDb = "output.ceilingDb";
+
+inline constexpr int currentStateSchemaVersion = 4;
 inline constexpr int outputGainVersionHint = 1;
 
 inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
@@ -122,6 +166,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     addFloat(osc1Semitone, "Oscillator 1 Semitone", { -12.0f, 12.0f, 1.0f }, 0.0f, "st");
     addFloat(osc1FineCents, "Oscillator 1 Fine", { -100.0f, 100.0f, 0.1f }, 0.0f, "ct");
     addFloat(osc1PulseWidth, "Oscillator 1 Pulse Width", { 0.05f, 0.95f, 0.001f }, 0.5f);
+    addFloat(osc1Shape, "Oscillator 1 Shape", { -1.0f, 1.0f, 0.001f }, 0.0f);
     addFloat(osc1LevelDb, "Oscillator 1 Level", { -60.0f, 0.0f, 0.01f }, -8.0f, "dB");
 
     addWaveform(osc2Waveform, "Oscillator 2 Waveform");
@@ -182,6 +227,97 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     addBool(globalLfoSync, "Global LFO Sync", false);
     addFloat(globalLfoPitchSemitones, "Global LFO Pitch", { -12.0f, 12.0f, 0.001f }, 0.0f, "st");
     addFloat(globalLfoFilterAmount, "Global LFO Filter", { -1.0f, 1.0f, 0.001f }, 0.0f);
+    addFloat(auxEnvelopeAttackSeconds,
+             "Auxiliary Envelope Attack",
+             { 0.001f, 5.0f, 0.001f, 0.35f },
+             0.02f,
+             "s");
+    addFloat(auxEnvelopeDecaySeconds,
+             "Auxiliary Envelope Decay",
+             { 0.001f, 5.0f, 0.001f, 0.35f },
+             0.25f,
+             "s");
+    addBool(auxEnvelopeLoop, "Auxiliary Envelope Loop", false);
+    addFloat(auxEnvelopePitchSemitones,
+             "Auxiliary Envelope Pitch",
+             { -12.0f, 12.0f, 0.001f },
+             0.0f,
+             "st");
+    addFloat(auxEnvelopeFilterAmount, "Auxiliary Envelope Filter", { -1.0f, 1.0f, 0.001f }, 0.0f);
+    addFloat(polyModOscillator2PitchSemitones,
+             "Poly Mod Oscillator 2 Pitch",
+             { -12.0f, 12.0f, 0.001f },
+             0.0f,
+             "st");
+    addFloat(polyModOscillator2PulseWidth,
+             "Poly Mod Oscillator 2 Pulse Width",
+             { -0.45f, 0.45f, 0.001f },
+             0.0f);
+    addFloat(polyModOscillator2Shape,
+             "Poly Mod Oscillator 2 Shape",
+             { -1.0f, 1.0f, 0.001f },
+             0.0f);
+    addFloat(polyModOscillator2LowPassAmount,
+             "Poly Mod Oscillator 2 Low-Pass",
+             { -1.0f, 1.0f, 0.001f },
+             0.0f);
+    addFloat(polyModOscillator2HighPassAmount,
+             "Poly Mod Oscillator 2 High-Pass",
+             { -1.0f, 1.0f, 0.001f },
+             0.0f);
+    addFloat(polyModFilterEnvelopePitchSemitones,
+             "Poly Mod Filter Envelope Pitch",
+             { -12.0f, 12.0f, 0.001f },
+             0.0f,
+             "st");
+    addFloat(polyModFilterEnvelopePulseWidth,
+             "Poly Mod Filter Envelope Pulse Width",
+             { -0.45f, 0.45f, 0.001f },
+             0.0f);
+    addFloat(polyModFilterEnvelopeShape,
+             "Poly Mod Filter Envelope Shape",
+             { -1.0f, 1.0f, 0.001f },
+             0.0f);
+    addFloat(polyModFilterEnvelopeLowPassAmount,
+             "Poly Mod Filter Envelope Low-Pass",
+             { -1.0f, 1.0f, 0.001f },
+             0.0f);
+    addFloat(polyModFilterEnvelopeHighPassAmount,
+             "Poly Mod Filter Envelope High-Pass",
+             { -1.0f, 1.0f, 0.001f },
+             0.0f);
+
+    addBool(arpeggiatorEnabled, "Arpeggiator Enabled", false);
+    addBool(arpeggiatorLatch, "Arpeggiator Latch", false);
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { arpeggiatorDirection, 1 },
+        "Arpeggiator Direction",
+        juce::StringArray { "Up", "Down", "Up Down", "Random" },
+        0));
+    addFloat(arpeggiatorOctaves, "Arpeggiator Octaves", { 1.0f, 4.0f, 1.0f }, 1.0f);
+    addFloat(arpeggiatorGate, "Arpeggiator Gate", { 0.05f, 1.0f, 0.001f }, 0.55f);
+    addFloat(arpeggiatorSwing, "Arpeggiator Swing", { 0.0f, 0.5f, 0.001f }, 0.0f);
+    addBool(sequencerEnabled, "Sequencer Enabled", false);
+    addFloat(sequencerLength, "Sequencer Length", { 1.0f, 64.0f, 1.0f }, 16.0f, " steps");
+    addFloat(sequencerGate, "Sequencer Gate", { 0.05f, 1.0f, 0.001f }, 0.55f);
+    addFloat(sequencerSwing, "Sequencer Swing", { 0.0f, 0.5f, 0.001f }, 0.0f);
+
+    addBool(chorusEnabled, "Chorus Enabled", false);
+    addFloat(chorusMix, "Chorus Mix", { 0.0f, 1.0f, 0.001f }, 0.25f);
+    addFloat(chorusRateHz, "Chorus Rate", { 0.05f, 8.0f, 0.001f }, 0.35f, "Hz");
+    addFloat(chorusDepth, "Chorus Depth", { 0.0f, 1.0f, 0.001f }, 0.35f);
+    addBool(delayEnabled, "Delay Enabled", false);
+    addFloat(delayMix, "Delay Mix", { 0.0f, 1.0f, 0.001f }, 0.24f);
+    addFloat(delayTimeSeconds, "Delay Time", { 0.03f, 1.8f, 0.001f }, 0.38f, "s");
+    addFloat(delayFeedback, "Delay Feedback", { 0.0f, 0.92f, 0.001f }, 0.35f);
+    addFloat(delayTone, "Delay Tone", { 0.0f, 1.0f, 0.001f }, 0.65f);
+    addBool(delayPingPong, "Delay Ping Pong", true);
+    addBool(reverbEnabled, "Reverb Enabled", false);
+    addFloat(reverbMix, "Reverb Mix", { 0.0f, 0.85f, 0.001f }, 0.22f);
+    addFloat(reverbTime, "Reverb Time", { 0.05f, 0.92f, 0.001f }, 0.45f);
+    addFloat(reverbTone, "Reverb Tone", { 0.0f, 1.0f, 0.001f }, 0.6f);
+    addFloat(outputDrive, "Output Drive", { 1.0f, 8.0f, 0.001f }, 1.0f);
+    addFloat(outputCeilingDb, "Output Ceiling", { -18.0f, 0.0f, 0.01f }, -0.3f, "dB");
 
     for (int index = 0; index < static_cast<int>(patchSlotAmountIds.size()); ++index)
         addFloat(patchSlotAmountId(index),

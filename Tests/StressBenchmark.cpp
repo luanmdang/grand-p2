@@ -100,7 +100,7 @@ int main()
 
     const auto elapsedSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - startTime).count();
     const auto realTimeFactor = durationSeconds / elapsedSeconds;
-    std::cout << "Grand Prophet 2 six-voice stress benchmark\n"
+    std::cout << "GRAND P2 six-voice stress benchmark\n"
               << "sample rate: " << sampleRate << " Hz\n"
               << "block size: " << blockSize << " samples\n"
               << "rendered: " << durationSeconds << " s\n"

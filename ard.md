@@ -1,14 +1,14 @@
-# Grand Prophet 2 - Architecture and Requirements Document
+# GRAND P2 - Architecture and Requirements Document
 
-> Persistent project context for Grand Prophet 2 by LUSKII.
+> Persistent project context for GRAND P2 by LUSKII.
 
 ## Document Control
 
 - Last updated: 2026-07-17
-- Document version: 1.9.1
-- Project phase: M4 in progress - voice and modulation
-- Current milestone: M4 - Complete Voice And Modulation
-- Current task: M4.5 - Add auxiliary loopable AD envelope
+- Document version: 2.4.0
+- Project phase: M8 in progress - compatibility and release preparation
+- Current milestone: M8 - Compatibility And Release
+- Current task: M8.3 - Complete the manual supported-host matrix
 - Maintainers: LUSKII and contributing agents
 
 ## How To Use This Document
@@ -44,7 +44,7 @@ Task states:
 
 ### Identity
 
-- Product name: **Grand Prophet 2**
+- Product name: **GRAND P2**
 - Artist/developer brand: **LUSKII**
 - Product type: Polyphonic semi-modular analog-modelled software synthesizer
 - Primary experience: A playable fixed-path synthesizer that can be rerouted and cross-modulated with virtual patch cables
@@ -513,58 +513,94 @@ Exit condition: the agreed voice architecture, dual filters, LFOs, auxiliary env
 - [x] M4.2 Implement serial, reverse-serial, and parallel filter routing
 - [x] M4.3 Add per-voice LFO
 - [x] M4.4 Add global LFO and transport synchronization
-- [ ] M4.5 Add auxiliary loopable AD envelope
-- [ ] M4.6 Add dedicated Poly Mod controls and fast routes
-- [ ] M4.7 Finalize version 1 patch ports
+- [x] M4.5 Add auxiliary loopable AD envelope
+- [x] M4.6 Add dedicated Poly Mod controls and fast routes
+- [x] M4.7 Finalize version 1 patch ports
 
 ### M5 - Performance Tools
 
 Exit condition: the arpeggiator and sequencer synchronize reliably, save their state, and interact correctly with host transport and automation.
 
-- [ ] M5.1 Implement shared musical clock and transport model
-- [ ] M5.2 Implement arpeggiator core modes
-- [ ] M5.3 Implement sequencer note data model and playback
-- [ ] M5.4 Add modulation lanes
-- [ ] M5.5 Add editing UI and preset state
-- [ ] M5.6 Test tempo changes, looping, seek, stop/start, and offline render
+- [x] M5.1 Implement shared musical clock and transport model
+- [x] M5.2 Implement arpeggiator core modes
+- [x] M5.3 Implement sequencer note data model and playback
+- [x] M5.4 Add modulation lanes
+- [x] M5.5 Add editing UI and preset state
+- [x] M5.6 Test tempo changes, looping, seek, stop/start, and offline render
 
 ### M6 - Effects And Output
 
 Exit condition: the selected effect chain adds character without hiding dry-engine problems and behaves correctly during bypass, tails, and state recall.
 
-- [ ] M6.1 Finalize effect list and ordering model through prototypes
-- [ ] M6.2 Implement spring-style reverb
-- [ ] M6.3 Implement stereo delay
-- [ ] M6.4 Implement chorus if retained after review
-- [ ] M6.5 Implement output drive, level, metering, and soft protection
-- [ ] M6.6 Validate tails, bypass, mono compatibility, and automation
+- [x] M6.1 Finalize effect list and ordering model through prototypes
+- [x] M6.2 Implement spring-style reverb
+- [x] M6.3 Implement stereo delay
+- [x] M6.4 Implement chorus if retained after review
+- [x] M6.5 Implement output drive, level, metering, and soft protection
+- [x] M6.6 Validate tails, bypass, mono compatibility, and automation
 
 ### M7 - Production Interface And Presets
 
 Exit condition: the resizable production UI is complete, accessible, performant, and accompanied by a representative factory preset library.
 
-- [ ] M7.1 Approve visual direction and interaction wireframes
-- [ ] M7.2 Build reusable control and module components
-- [ ] M7.3 Implement responsive panel layout and resizing
-- [ ] M7.4 Complete cable rendering and route inspector
-- [ ] M7.5 Complete matrix/list patch editor
-- [ ] M7.6 Add preset browser, tags, favorites, and Init
-- [ ] M7.7 Build and level-match factory presets
-- [ ] M7.8 Perform accessibility, high-DPI, and minimum-size review
+- [~] M7.1 Approve visual direction and interaction wireframes — technical-panel direction is implemented; canonical logo/icon approval remains a brand decision.
+  - Define a distinctive GRAND P2 design language before production UI work: a precision-instrument panel with a deliberate palette, typography, module hierarchy, modulation/patch colour system, and restrained animation.
+  - Create and approve the canonical GRAND P2 wordmark, logo variants, app/plug-in icons, and all branded visual assets during this visual-direction pass. Treat these assets as a production deliverable before the polished UI and factory-preset artwork are generated.
+  - Explore two to three visual directions with moodboards and prototype screens, including generated raster concepts where useful for panel materials, subtle textures, decorative motifs, and branding exploration.
+  - Keep functional UI elements—knobs, switches, patch points, cable rendering, meters, labels, focus states, and layout—code-native or vector-based for sharp scaling, responsive layouts, accessibility, and consistent DAW behavior.
+  - Specify interaction wireframes for direct parameter editing, modulation visibility, patch creation/editing, selection, invalid-route feedback, undo/redo, and keyboard accessibility before final styling.
+
+  **Approved GRAND P2 design-language brief**
+
+  - **Overall character:** Build an original “technical field manual made into an instrument panel”: warm paper-white surfaces, crisp drafted outlines, measured whitespace, friendly pastel function zones, and tactile hardware controls. Complex synthesis must feel legible and approachable rather than dense, glossy, or futuristic.
+  - **Originality boundary:** Use the reference only for its printed-manual construction, pastel hardware coding, and clarity. Do not reproduce its panel geometry, module order, product mark, type treatment, logo, iconography, exact palette, cable arrangement, or other identifiable trade dress. GRAND P2 needs its own wordmark, chassis proportions, naming, module composition, visual assets, and control details.
+  - **Panel structure:** Use a rigid responsive modular grid with narrow, consistent gutters. Frame the UI as one instrument shell containing a global/preset information bar, performance and sequence controls, synthesis/modulation modules, patching, a strong identity strip, and—where useful—a visual keyboard/performance zone. Major zones should read as printed cards inside one chassis, never floating glass panels.
+  - **Surface and outlines:** Default to warm off-white, not clinical white. Use near-black charcoal rules and text; define 1 px and 2 px outline tokens; use thin dividers, boxed captions, small technical tags, and almost no drop shadow. Depth comes from geometry, nested borders, control overlap, and optional very-low-opacity paper/ink texture—not gradients, chrome, or photorealism.
+  - **Functional palette:** Keep most of the UI monochrome; use muted flat pastels only to identify function. Starting family: performance/arp/sequencer butter yellow; oscillators pale cyan; filters sage; envelopes soft lavender; modulation powder peach; mixer/utilities warm white; effects/output muted terracotta. Final values must meet contrast and color-vision accessibility requirements while remaining uniquely GRAND P2.
+  - **Typography:** Pair compact uppercase module labels with a neutral highly legible sans-serif for values and explanatory text. Module titles are bold, concise, and tightly spaced; knob labels are small uppercase utility text; instructional copy is left-aligned technical annotation. Create a proprietary GRAND P2 wordmark during M7.1—never borrow an outlined or branded treatment from the reference.
+  - **Knobs:** Use one tactile construction: charcoal ridged/scalloped outer skirt, ivory cap, high-contrast pointer, and fine radial ticks. Primary controls such as cutoff, resonance, master level, and performance macros receive larger scale and wider tick arcs. Use a signature warm pointer accent such as burnt orange, not the reference’s exact red treatment.
+  - **Buttons, switches, and sliders:** Make controls graphic and hardware-like: simple molded geometry, black labels, crisp outlines, clear on/off indication, and minimal decoration. Build reusable GRAND P2 knobs, toggles, momentary buttons, switches, patch jacks, faders, module cards, and meters. Avoid faux-metal, glossy plastic, heavy bevels, and skeuomorphic chrome.
+  - **Patch points and cables:** Patching is a first-class visual layer. Jacks are small, high-contrast, consistently aligned, and immediately labelled. Use original domain colors: deep blue for audio-rate, green for per-voice control, amber for global control, and coral for gate/event. Cables are smooth physical arcs rendered behind controls/labels but above module surfaces; endpoint emphasis is limited to selection and edit feedback. The matrix/list editor remains the accessible precise alternative.
+  - **Illustrative hardware language:** Use drafted chassis seams, thin key outlines, calibration ticks, index marks, and small utility annotations to suggest analog hardware without presenting a product photograph. Any keyboard, shell, or panel illustration stays vector/code-native and follows GRAND P2 proportions.
+  - **Asset-generation boundary:** Generated raster assets may support warm paper grain, restrained print/ink imperfections, abstract panel motifs, decorative textures, original GRAND P2 wordmark exploration, icon concepts, and preset/onboarding artwork. All interactive UI—controls, type, patch points, cables, keyboard, meters, focus states, and layout—must stay code-native or vector-based.
+  - **Production brief:** “An original semi-modular synth interface presented as a premium technical field manual: warm paper-white surface, crisp charcoal drafted outlines, disciplined modular grid, muted pastel functional zones, ivory-and-charcoal controls, a single warm pointer accent, and expressive color-coded patch cables.”
+
+  **Reference-analysis completion checklist — every visual requirement to carry into M7.1**
+
+  - **Core feeling:** The reference reads as a clean black-and-white service-manual page used as the base layer, then made friendly through almost educational color coding. It uses thin technical outlines, generous whitespace, and highly legible labels. Knobs and buttons feel physical through simple geometry, high contrast, and small mechanical details rather than glossy rendering. The result is approachable and premium: complex synthesis is made visually understandable. GRAND P2 must carry this clarity and tactility without copying the reference’s exact panel layout, typography, modules, logo treatment, or identifiable hardware arrangement.
+  - **Reference structural layout:** Treat the panel like a printed hardware schematic: white/warm-off-white background; a heavy outer instrument frame; interior modules inside black-outlined rectangular cards; concise uppercase module titles centred at the top; a rigid grid with narrow consistent gutters; large black title strips as strong horizontal anchors; and a keyboard below that acts as a second major graphic zone rather than an accessory.
+  - **Required GRAND P2 hierarchy:** `Instrument shell -> information/preset/patch-note area -> main synthesis modules (performance/sequencing, modulation, oscillators, mixer/utilities, filters, envelopes, output/effects) -> black identity strip -> keyboard/performance controls`. The plug-in must use this disciplined hierarchy while reserving additional space for modulation, patching, dual filters, and performance tools.
+  - **Reference palette observations:** The reference keeps most of the panel monochrome and uses color only to identify function: warm paper-white background, near-black charcoal outline/text, muted pastel module fills, white knob faces with black skirts/outer rings and red pointers, patch points with white centres and softly colored rings, and saturated primary cables that contrast the panel. Its approximate functional grouping is performance/arp/sequencer pale yellow; oscillators powder blue; filter soft green; effects dusty coral/pink; general routing/mixer white with black outline; modulation white/neutral with colored jacks.
+  - **Required GRAND P2 palette:** Use the original translated family—performance butter yellow; oscillators pale cyan; filters sage green; envelopes soft lavender; modulation powder peach; mixer/utility warm white; effects/output muted terracotta. Colors must be flat, slightly desaturated, printed-looking, and neither neon nor glossy.
+  - **Borders and manual-page treatment:** Use thin black outlines throughout; corners only slightly rounded if at all; paper-card modules instead of glass-panel modules; black rules, short underlines, and boxed captions for labels/dividers; almost no shadow; and drafted outlines even for keyboard/chassis illustration. Required tokens and materials are 1 px and 2 px outlines, warm-white card surfaces, no gradients except extremely subtle material texture, fine paper grain or photocopy/screen-print texture at very low opacity, and small registration-like details such as serial marks, tiny captions, divider rules, and index ticks.
+  - **Typography reference and translation:** The reference combines industrial condensed sans-serif labels, technical annotation text, larger clean grotesk display type, and small uppercase utility labels. Preserve its hierarchy: compact uppercase bold tightly spaced module titles; tiny knob labels placed close to controls; small readable left-aligned utilitarian technical notes; and large geometric product lettering on a strong black banner. GRAND P2 must use one strong condensed/semi-condensed uppercase face for sections, a highly legible neutral sans-serif for values/explanation, a custom GRAND P2 wordmark, and black-ink-like sparse, precise, purposeful printed-hardware text. Do not create an outlined wordmark resembling the reference’s branding.
+  - **Knob reference and translation:** The reference knob system is black scalloped/ridged outer rings, white circular faces, bold red pointer wedges/lines, and fine radial tick marks around major controls. Large controls receive larger tick arcs and more breathing room, while small controls retain the same construction for unity. GRAND P2 must translate this to charcoal ridged knob skirts, ivory caps, a signature warm pointer such as burnt orange, oversized treatments for filter cutoff, resonance, main mix, and macro performance controls, plus high-DPI vector-drawn tick marks and indicators.
+  - **Buttons, switches, and sliders:** The reference uses molded circular/rectangular hardware buttons; graphic toggle/switch areas with black labels, red indication, and simple white/colored controls; linear slider rails with minimal handles and index marks; and black outlines that unify all control types. GRAND P2 requires the component family `P2Knob`, `P2Toggle`, `P2MomentaryButton`, `P2Switch`, `P2PatchJack`, `P2Fader`, and `P2ModuleCard`. Avoid faux-metal textures, fake 3D chrome, and realism; retain print-like clarity.
+  - **Patch points and cables:** The reference makes patching a major visual feature: small high-contrast consistently placed points; colored jack rings that communicate signal/destination family; tiny black tags immediately beside jacks; cables thick enough to read yet thin enough not to conceal controls; strong blue/green/coral-red cable colors on paper white; and smooth expressive physical arcs instead of rigid orthogonal routing. GRAND P2 must use deep blue audio-rate, green per-voice control, amber global control, and coral gate/event cables; render them behind controls/labels but above module surfaces; add subtle endpoint glow/highlight only during active patch editing; and preserve the matrix/list view for accessibility and dense editing.
+  - **Illustration and chassis language:** Non-interactive regions are drafted product illustration: keyboard keys use thin precise outlines, enclosure uses perspective lines and small mechanical seams, photorealistic shadows are absent, and the full panel reads as a refined instruction-sheet rendering of a physical device. GRAND P2 should suggest analog hardware this way without ever presenting itself as a literal hardware photograph.
+  - **Asset-generation direction:** At M7.1, generated assets are limited to warm paper grain, subtle printed-ink imperfections, original GRAND P2 wordmark exploration, abstract panel motifs, small iconography/badge concepts, and background textures for preset cards or onboarding. Code-native/vector UI is mandatory for knobs, switches, sliders, patch jacks, cables, module cards, typography, metering, keyboard, and focus/accessibility states so the interface remains crisp, responsive, and editable at every scale.
+  - **Asset/logo checkpoint:** The above is a required production design specification, not inspiration-only notes. The canonical GRAND P2 wordmark, logo variants, app/plug-in icons, and branded asset family must be approved under M7.1 before polished UI styling, factory-preset artwork, or public-facing visual assets are generated.
+- [~] M7.2 Build reusable control and module components — native module/control styling is implemented; formal component extraction remains desirable.
+- [x] M7.3 Implement responsive panel layout and resizing
+- [x] M7.4 Complete cable rendering and route inspector
+- [x] M7.5 Complete matrix/list patch editor
+- [x] M7.6 Add preset browser, tags, favorites, and Init
+- [x] M7.7 Build and level-match factory presets
+- [~] M7.8 Perform accessibility, high-DPI, and minimum-size review — automated construction/minimum-size checks pass; manual assistive-technology and high-DPI review remains required.
 
 ### M8 - Compatibility And Release
 
 Exit condition: signed installers pass the supported-host matrix and the release has reproducible artifacts, documentation, and rollback capability.
 
-- [ ] M8.1 Freeze parameter IDs and preset schema for 1.0
-- [ ] M8.2 Run automated plug-in validators
-- [ ] M8.3 Complete host/OS/architecture compatibility matrix
-- [ ] M8.4 Add crash diagnostics that respect user privacy
-- [ ] M8.5 Build macOS signing/notarization pipeline
-- [ ] M8.6 Build Windows signing and installer pipeline
-- [ ] M8.7 Test clean install, update, downgrade policy, and uninstall
-- [ ] M8.8 Complete user documentation and release notes
-- [ ] M8.9 Produce and archive release artifacts
+- [~] M8.1 Freeze parameter IDs and preset schema for 1.0 — append-only policy and schema-4 validation are documented; final release freeze requires approval.
+- [x] M8.2 Run automated plug-in validators — v0.13.0 passed the complete test suite, pluginval strictness 5, and Apple auval from the installed universal development bundles.
+- [~] M8.3 Complete host/OS/architecture compatibility matrix — documented matrix and CI coverage are present; manual DAW matrix is pending.
+- [~] M8.4 Add crash diagnostics that respect user privacy — privacy contract and in-process non-identifying meter diagnostics are complete; a consented crash-report integration requires release-service approval.
+- [~] M8.5 Build macOS signing/notarization pipeline — credential-gated script is ready.
+- [~] M8.6 Build Windows signing and installer pipeline — credential-gated script is ready.
+- [~] M8.7 Test clean install, update, downgrade policy, and uninstall — documented release gate awaits clean systems.
+- [x] M8.8 Complete user documentation and release notes
+- [~] M8.9 Produce and archive release artifacts — CI archives unsigned artifacts; signed archive requires signing authority.
 
 ## Decision Log
 
@@ -613,7 +649,7 @@ Exit condition: signed installers pass the supported-host matrix and the release
 - Date: 2026-07-17
 - Status: Accepted
 - Decision: Keep VST3 parameter identities independent of VST2 by setting `JUCE_VST3_CAN_REPLACE_VST2=0`.
-- Reason: Grand Prophet 2 has never shipped as VST2. Stable textual parameter IDs and version hints are the source of automation compatibility, with no unnecessary VST2 migration contract.
+- Reason: GRAND P2 has never shipped as VST2. Stable textual parameter IDs and version hints are the source of automation compatibility, with no unnecessary VST2 migration contract.
 - Consequence: Never rename or recycle registered parameter IDs. Add state migrations for any future schema changes.
 
 ### D-008 - M1 Low-Pass Prototype
@@ -752,11 +788,59 @@ Exit condition: signed installers pass the supported-host matrix and the release
 - Reason: A global source needs predictable phase across all active voices and must remain useful in hosts that expose incomplete transport state.
 - Consequence: The global LFO never reads transport state from a voice. The processor resolves phase once per block; voice rendering derives the per-sample shared phase from that block start.
 
+### D-025 - M4 Auxiliary AD Envelope
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: Each voice owns a bounded linear auxiliary AD envelope with 1 ms to 5 s attack and decay, optional gate-held looping, and direct bipolar pitch and filter depths.
+- Reason: A dedicated per-voice contour supplies rhythmic movement before the patch-port contract is expanded, while keeping the DSP state fixed-size and deterministic.
+- Consequence: New notes retrigger the contour; loop restarts only after it reaches zero while its note gate remains held. Note release disables future loop cycles but allows an in-progress AD contour to finish. Its cable source/destination exposure remains deferred to M4.7.
+
+### D-026 - M4 Poly Mod And Oscillator Shape
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: Poly Mod uses oscillator 2 and the filter envelope as per-voice sources with bounded bipolar direct depths for oscillator-1 pitch, pulse width, continuous shape, and both filter cutoffs. Oscillator-2-to-oscillator-1 paths read the prior oscillator-2 sample, defining a one-sample feedback-free delay.
+- Reason: The bounded source/destination matrix provides audible audio-rate behavior without disrupting hard-sync ordering or introducing a general zero-delay graph.
+- Consequence: Oscillator 1 now has a continuous bounded shape morph from the selected waveform toward its adjacent triangle/saw/pulse family. Pulse width remains independently controllable. All direct depths are host-automatable and finite-output tested.
+
+### D-027 - M4 Patch-Port Finalization
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: Version-1 patch ports expose 20 stable endpoints. Auxiliary Envelope, Voice LFO, and Global LFO join existing oscillator-2 audio and filter-envelope sources; oscillator-1 shape and high-pass cutoff join the implemented destinations.
+- Reason: The port set now covers every M4 modulation source and both direct/cable modulation paths while retaining the fixed 16-slot, graph-validated safety model.
+- Consequence: The audio callback compiles bounded modulation amounts from the lock-free structural slot configuration and atomic depth parameters once per block. Patch routes are limited to explicitly rendered pitch, pulse-width, shape, low-pass, and high-pass targets.
+
+### D-028 - M5 Shared Performance Clock And Pattern State
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: Arpeggiator and sequencer share a block-level musical clock that consumes host BPM, PPQ, and play state when supplied, otherwise advances at a deterministic 120 BPM fallback. Both tools use a sixteenth-note grid with bounded swing and gate timing; PPQ discontinuities and transport transitions explicitly release generated notes and restart scheduling.
+- Reason: A single real-time-safe timing source prevents arpeggiator/sequencer drift and makes looping, seek, stop/start, and offline processing predictable.
+- Consequence: The arpeggiator supports up, down, up/down, and deterministic random traversal across one to four octaves, with optional latch. The sequencer stores up to 64 fixed-size steps, each holding up to four MIDI notes plus pitch-semitone and filter-octave lanes. Step data is atomically packed for safe UI/audio access; schema 4 serializes and validates all pattern data. The first editor exposes a compact 16-step on/off grid while the complete four-note/lane format remains recallable through state and processor APIs.
+
+### D-029 - M6 Effects And Output Chain
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: The post-voice chain is chorus, stereo ping-pong delay, spring-style reverb, then output drive and a bounded ceiling. Every stage has a bypass parameter and the Init preset leaves all effects disabled.
+- Reason: This order preserves the dry synth as the primary instrument while supporting wide modulation, rhythmic echoes, and a shared space without uncontrolled feedback.
+- Consequence: Effect memories allocate only during prepare, output peak/RMS is retained only in process memory for the UI, and the maximum reported tail is eight seconds. Regression coverage requires bypass transparency, finite output, ceiling protection, and audible tails.
+
+### D-030 - M7 Factory Preset And Panel Baseline
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: The first factory bank is four deterministic recipes—Init, Brass Atlas, Neon Spring, and Sequence Study—presented through a preset selector with tag/favourite affordances. The panel uses warm paper surfaces, charcoal technical outlines, functional pastel modules, live output metering, and domain-coloured patch curves.
+- Reason: A small, repeatable bank proves preset recall and makes the performance/effect additions immediately audible without introducing a file-system preset format before release compatibility is frozen.
+- Consequence: Selecting a factory preset resets patch slots and the sequence to its documented default pattern. User-preset files, searchable tags, and canonical branding assets remain release-design work rather than hidden state mutations.
+
 ### D-006 - Product Name
 
 - Date: 2026-07-17
 - Status: Confirmed for development
-- Decision: Use Grand Prophet 2 by LUSKII as the project identity.
+- Decision: Use GRAND P2 by LUSKII as the project identity.
 - Consequence: Complete brand and trademark review before commercial release or public marketing.
 
 ## Open Questions
@@ -778,9 +862,9 @@ These questions are recorded but should be answered only when their milestone ne
 
 The user explicitly directed work through M2 before the remaining M0 FL Studio manual check and M1 listening evidence. Keep both checks open and run them against the current build.
 
-M3 is complete in the `0.9.0` build: `PatchPort` owns stable endpoint IDs, domains, rates, normalled-input modes, and explicit route allowlists. `PatchSlotBank` provides 16 strictly validated, schema-3 serialized slots with schema-1/2 migration, whole-graph validation, host-automatable cable depths, undoable structural edits, and a basic patch-bay editor. The runtime supports normalled, global, per-voice, selected audio-rate modulation, and bounded dedicated feedback. M4.1-M4.4 add the dual-filter architecture plus direct per-voice and global transport-synchronised LFOs.
+M3 is complete in the `0.9.0` build: `PatchPort` owns stable endpoint IDs, domains, rates, normalled-input modes, and explicit route allowlists. `PatchSlotBank` provides 16 strictly validated, schema-3 serialized slots with schema-1/2 migration, whole-graph validation, host-automatable cable depths, undoable structural edits, and a basic patch-bay editor. The runtime supports normalled, global, per-voice, selected audio-rate modulation, and bounded dedicated feedback. M4 is complete in the `0.11.0` build: dual filters, local/global LFOs, loopable auxiliary AD, bounded Poly Mod, continuous oscillator-1 shape, and 20 finalized modulation ports all operate through direct controls and the patch engine. M5 is complete in the `0.12.0` build. M6 is complete in the `0.13.0` build with bypassable chorus, delay, spring-style reverb, output drive/protection, metering, and regression coverage. M7/M8 repository work now includes the production panel baseline, factory recipes, compatibility/privacy/release documentation, CI validation, and credential-gated signing scripts.
 
-Next bounded task: **M4.5 - auxiliary loopable AD envelope.** Add bounded attack and decay controls, a loop mode, direct voice integration, editor controls, and finite-output behavior tests. Reserve explicit patch ports for M4.7.
+Next bounded task: **M8.3 release validation.** Run the manual host matrix on the supported DAWs/operating systems, then use the credentialed signing/notarization pipeline; approve canonical visual assets before claiming M7/M8 exit conditions.
 
 ## Session Handoff
 
@@ -808,12 +892,18 @@ Next bounded task: **M4.5 - auxiliary loopable AD envelope.** Add bounded attack
 - Completed M3.8: Added a bounded one-sample low-pass feedback utility, a direct host parameter, UI control, and maximum-depth finite-output coverage.
 - Completed M3.9: Added 16 stable host automation parameters for patch depth, atomic runtime structural configuration, schema-2 migration, and undo/redo coverage for structural cable edits.
 - Completed M3.10: Added the first patch-bay editor with 16 slots, validated endpoint selection, active/add-replace state, automated depth attachment, and undo/redo controls.
+- Completed M4.5: Added a fixed-size, per-voice linear auxiliary AD envelope with 1 ms to 5 s attack/decay bounds, loop-while-gate-held behavior, direct bipolar pitch/filter depths, a dedicated editor module, and finite-output/loop continuation coverage. The editor now uses a four-column module layout to accommodate the envelope cleanly.
+- Completed M4.6: Added direct, bipolar Poly Mod depths from oscillator 2 and filter envelope to oscillator-1 pitch, pulse width, continuous shape, and low-/high-pass cutoff. Oscillator-2 modulation of oscillator 1 has a defined one-sample delay; all routes are bounded and tested for finite, audible output.
+- Completed M4.7: Finalized 20 stable M4 patch ports and implemented patch-engine rendering for Auxiliary Envelope, Voice LFO, and Global LFO sources plus oscillator-1 shape and high-pass destinations. M4 cable tests cover contract validation, audible modulation, and finite output.
+- Completed M5: Added a shared real-time-safe musical clock, host PPQ/BPM/play-state synchronization with fallback timing, transport-jump note release, four-direction latch-capable arpeggiation, and a 64-step four-note sequencer with pitch/filter modulation lanes. Added ten stable performance parameters, schema 4 validated pattern state, compact 16-step editor controls, and focused tempo/seek/stop/offline-render tests.
+- Completed M6: Added fixed-memory chorus, ping-pong delay, spring-style reverb, drive, ceiling protection, and output metering to the post-voice chain; all effects default to bypass and focused bypass/tail/protection tests pass.
+- Advanced M7/M8: Added the technical-panel visual baseline, coloured patch curves, preset selector/favourite/tag surface, four deterministic factory recipes, release/compatibility/privacy documentation, and macOS/Windows credential-gated signing scripts. Remaining M7/M8 exit work requires brand approval, signing credentials, clean machines, and manual DAW validation.
 
 ### Resume Instructions
 
 1. Read this document and inspect the workspace for changes made after its Last updated date.
 2. Confirm the Current Focus still matches completed work.
-3. Begin M4.5 by adding the auxiliary loopable AD envelope. Then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
+3. Run the credentialed M8 signing/notarization and manual DAW compatibility matrix. Obtain canonical brand-asset approval before closing M7. Then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
 4. Keep the task within its stated exit condition.
 5. Update this handoff, relevant decisions, task states, and Last updated before ending the session.
 
@@ -847,3 +937,10 @@ Next bounded task: **M4.5 - auxiliary loopable AD envelope.** Add bounded attack
 | 1.8.0 | 2026-07-17 | Completed M4.1 high-pass filter, M4.2 routing modes, and M4.3 per-voice LFO |
 | 1.9.0 | 2026-07-17 | Completed M4.4 global LFO with host transport synchronization |
 | 1.9.1 | 2026-07-17 | Aligned the M4 handoff with the approved milestone sequence; M4.5 is the auxiliary loopable AD envelope |
+| 2.0.0 | 2026-07-17 | Completed M4.5 loopable auxiliary AD envelope, direct modulation controls, editor module, and finite-output coverage |
+| 2.1.0 | 2026-07-17 | Completed M4 Poly Mod, continuous oscillator shape, and finalized 20-port patch contract |
+| 2.1.1 | 2026-07-17 | Renamed the product to GRAND P2 and made approved logo/asset creation an explicit M7.1 deliverable |
+| 2.2.0 | 2026-07-17 | Completed M5 shared performance clock, arpeggiator, sequencer, lanes, state, editor, and transport/offline coverage |
+| 2.2.1 | 2026-07-17 | Recorded the complete GRAND P2 technical-manual visual brief, originality boundary, UI component language, patch palette, and asset-generation rules for M7.1 |
+| 2.2.2 | 2026-07-17 | Added the exhaustive point-by-point GRAND P2 reference-analysis checklist so every approved visual requirement is binding for M7.1 |
+| 2.4.0 | 2026-07-17 | Completed M6 effects/output; added M7 factory-preset/panel baseline and M8 release, privacy, compatibility, and signing preparation |

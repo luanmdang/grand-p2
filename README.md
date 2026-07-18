@@ -1,6 +1,6 @@
-# Grand Prophet 2
+# GRAND P2
 
-Grand Prophet 2 by LUSKII is a polyphonic semi-modular analog-modelled synthesizer in active development. The current `0.9.0` build completes the first patch engine: 16 validated cable slots, host-automatable cable depths, bounded filter feedback, and an in-plugin patch bay with undo/redo. Effects, presets, and the full production UI are still in development.
+GRAND P2 by LUSKII is a polyphonic semi-modular analog-modelled synthesizer in active development. The current `0.14.0` build adds a dedicated, cable-first patch panel, a complete audible effects surface, 34 factory presets, and a light technical-manual interface with illustrated analog controls and restrained cyan, green, yellow, and coral signal sections built from original generated artwork. The former step-sequencer UI has been removed; legacy sequence state remains readable so older sessions still open safely. Release signing and host-lab validation remain intentionally credentialed release steps.
 
 ## Requirements
 
@@ -55,9 +55,11 @@ The build defaults to not copying plug-ins into system folders. The script is in
 
 ## Current Validation
 
-- `GrandProphet2Tests` checks parameter stability, state round-trip/rejection, waveform distinction, low-pass response, extreme-setting finite output, envelope release, smoothed gain behavior, six-voice chord/stealing/release behavior, and performance-mode transitions, sustain, repeated notes, and rapid MIDI.
+- `GrandProphet2Tests` checks parameter stability, state round-trip/rejection, factory presets, patch routing and undo, waveform distinction, low-pass response, extreme-setting finite output, effect bypass/tails/output protection, envelope release, smoothed gain behavior, six-voice chord/stealing/release behavior, performance-mode transitions, sustain, repeated notes, rapid MIDI, host-tempo/seek/stop behavior, arpeggiation, and safe restoration of legacy session state.
 - The M2 stress benchmark renders a six-voice dual-oscillator, driven, resonant preset at 96 kHz with 64-sample blocks. Baseline on an Apple M4 Pro: `13.67x` real time in universal Release.
 - CI validates VST3 with pluginval 1.0.4 and AU with `auval` on macOS.
 - M0 manual validation is FL Studio 2026: scan VST3, play notes, automate gain, save, and reopen the project.
 
 See [ard.md](ard.md) for architectural decisions, milestone status, and session handoff requirements.
+
+Release, compatibility, and privacy procedures are in [docs/RELEASE.md](docs/RELEASE.md), [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md), and [docs/PRIVACY.md](docs/PRIVACY.md).
