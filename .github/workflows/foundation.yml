@@ -1,0 +1,85 @@
+name: Foundation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: macOS universal
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Configure
+        run: cmake --preset macos-universal-release
+
+      - name: Build and test
+        run: |
+          cmake --build --preset macos-universal-release --target GrandProphet2Tests --parallel 2
+          cmake --build --preset macos-universal-release --target GrandProphet2_Standalone --parallel 2
+          cmake --build --preset macos-universal-release --target GrandProphet2_VST3 --parallel 2
+          cmake --build --preset macos-universal-release --target GrandProphet2_AU --parallel 1
+          ctest --preset macos-universal-release
+
+      - name: Install pluginval 1.0.4
+        run: |
+          curl -L --fail --silent --show-error -o pluginval_macOS.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip
+          echo "3c4c533bda0c5059eea3ddaea752d757ee2025041f0f47e6bcb0e87f6082b29f  pluginval_macOS.zip" | shasum -a 256 -c -
+          unzip -q pluginval_macOS.zip -d pluginval
+
+      - name: Validate VST3 and AU
+        run: |
+          "pluginval/pluginval.app/Contents/MacOS/pluginval" --strictness-level 5 "build/macos-universal-release/GrandProphet2_artefacts/Release/VST3/Grand Prophet 2.vst3"
+          mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
+          ditto "build/macos-universal-release/GrandProphet2_artefacts/Release/AU/Grand Prophet 2.component" "$HOME/Library/Audio/Plug-Ins/Components/Grand Prophet 2.component"
+          killall -9 AudioComponentRegistrar || true
+          auval -v aumu Gp02 Lski
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grand-prophet-2-macos-unsigned
+          path: build/macos-universal-release/GrandProphet2_artefacts/Release
+          retention-days: 14
+
+  windows:
+    name: Windows x64
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Configure
+        run: cmake --preset windows-x64-release
+
+      - name: Build and test
+        run: |
+          cmake --build --preset windows-x64-release --target GrandProphet2Tests --parallel 2
+          cmake --build --preset windows-x64-release --target GrandProphet2_Standalone --parallel 2
+          cmake --build --preset windows-x64-release --target GrandProphet2_VST3 --parallel 2
+          ctest --preset windows-x64-release
+
+      - name: Install pluginval 1.0.4
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pluginval_Windows.zip
+          if ((Get-FileHash pluginval_Windows.zip -Algorithm SHA256).Hash -ne 'C08E61CE3B96DB41636F8EC7E76F4C7E2C13EBDAC7FA1B5A1F52B4F32EC715AB') { throw 'pluginval checksum mismatch' }
+          Expand-Archive pluginval_Windows.zip -DestinationPath pluginval
+
+      - name: Validate VST3
+        shell: pwsh
+        run: .\pluginval\pluginval.exe --strictness-level 5 "build\windows-x64-release\GrandProphet2_artefacts\Release\VST3\Grand Prophet 2.vst3"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grand-prophet-2-windows-unsigned
+          path: build/windows-x64-release/GrandProphet2_artefacts/Release
+          retention-days: 14

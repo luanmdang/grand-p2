@@ -1,0 +1,670 @@
+# Grand Prophet 2 - Architecture and Requirements Document
+
+> Persistent project context for Grand Prophet 2 by LUSKII.
+
+## Document Control
+
+- Last updated: 2026-07-17
+- Document version: 0.2.0
+- Project phase: Foundation implementation
+- Current milestone: M0 - Project foundation
+- Current task: M0.7 - Perform the FL Studio 2026 manual host smoke test
+- Maintainers: LUSKII and contributing agents
+
+## How To Use This Document
+
+This file is the project's durable source of truth across sessions.
+
+Every agent working on the project must:
+
+1. Read this document before proposing or changing architecture.
+2. Work on one bounded task from the current milestone at a time.
+3. Avoid implementing later milestones unless the current task requires a small prerequisite.
+4. Record material design decisions in the Decision Log.
+5. Update milestone status, Current Focus, and Session Handoff after meaningful work.
+6. Document discovered constraints, failed approaches, and unresolved questions.
+7. Keep implementation details in code and focused technical docs; keep this file at the product and system architecture level.
+
+Decision states:
+
+- `Confirmed`: explicitly agreed product direction.
+- `Accepted`: engineering decision selected for implementation.
+- `Proposed`: preferred direction that still needs confirmation or validation.
+- `Deferred`: intentionally postponed.
+- `Superseded`: retained for history but no longer active.
+
+Task states:
+
+- `[ ]` Not started
+- `[~]` In progress
+- `[x]` Complete
+- `[!]` Blocked, with the blocker written beside it
+
+## Product Definition
+
+### Identity
+
+- Product name: **Grand Prophet 2**
+- Artist/developer brand: **LUSKII**
+- Product type: Polyphonic semi-modular analog-modelled software synthesizer
+- Primary experience: A playable fixed-path synthesizer that can be rerouted and cross-modulated with virtual patch cables
+
+The product is inspired by the immediacy and patchability of a semi-modular monosynth and the polyphony and modulation depth of a classic polyphonic analog synthesizer. It must develop its own sound, panel organization, visual identity, presets, and terminology rather than present itself as a direct software clone.
+
+The product name is confirmed as an internal working name. Brand and trademark clearance is required before commercial release.
+
+### Product Goals
+
+1. Sound convincing before any effects are enabled.
+2. Be immediately useful without patch cables.
+3. Make patching understandable to musicians who have not used modular hardware.
+4. Support meaningful audio-rate and per-voice modulation.
+5. Recall patches reliably in presets and DAW sessions.
+6. Run predictably across supported sample rates, buffer sizes, hosts, and CPU architectures.
+7. Expose important controls to DAW automation without destabilizing parameter identity between versions.
+8. Present a refined hardware-inspired interface that remains readable on laptop displays.
+
+### Non-Goals For Version 1
+
+- A general-purpose modular environment with user-created modules
+- Exact component-level emulation of a specific existing synthesizer
+- Sample playback, granular synthesis, or wavetable import
+- An effects version of the plug-in
+- Mobile platforms
+- Network features, accounts, subscriptions, or cloud preset storage
+- AAX or hardware DSP support in the first development target
+- Supporting every historical plug-in format or unsupported DAW version
+
+## Compatibility Targets
+
+### Initial Release Targets
+
+| Platform | Architecture | Formats | Status |
+| --- | --- | --- | --- |
+| macOS | Apple Silicon | VST3, AU, Standalone | Accepted |
+| macOS | Intel | VST3, AU, Standalone | Accepted |
+| Windows | x86-64 | VST3, Standalone | Accepted |
+
+### Later Targets
+
+| Format | Purpose | Status |
+| --- | --- | --- |
+| AAX | Pro Tools | Deferred until core product is stable |
+| CLAP | Hosts with CLAP support | Deferred |
+| LV2 | Linux hosts | Deferred |
+
+"Compatible with all DAWs" means covering the major current plug-in formats and maintaining a tested host matrix. It does not mean promising compatibility with every host version, operating system, or legacy format.
+
+Minimum initial host validation matrix:
+
+- Ableton Live on macOS and Windows
+- FL Studio on macOS and Windows
+- Logic Pro on macOS through AU
+- Reaper on macOS and Windows
+- At least one additional strict VST3 host
+- Standalone application on macOS and Windows
+
+## Experience Principles
+
+### Sound
+
+- The dry oscillator/filter/amplifier path is the product, not a precursor to the effects.
+- Nonlinear behavior should respond to gain staging rather than add a static layer of noise.
+- Analog variation must be controllable and deterministic when a project is reopened.
+- Modulation should remain musical at subtle values and intentional at extreme values.
+- Default gain staging must leave adequate headroom for polyphony, resonance, and patch feedback.
+
+### Patching
+
+- No cables is a valid, complete patch.
+- The user should be able to predict whether a cable adds to or replaces an internal route.
+- Invalid connections should be prevented or clearly explained by the interface.
+- Cable state must survive preset recall, undo/redo, and host session reload.
+- Complex patches need an alternate text/matrix representation.
+
+### Interface
+
+- Modules are visually distinct without copying another manufacturer's trade dress.
+- Values remain readable at the minimum supported window size.
+- The interface is resizable and supports high-density displays.
+- Common performance controls require no menu navigation.
+- Cable rendering must not obscure knob values or prevent precise editing.
+- Animation and visual meters must never run on the audio thread.
+
+## Sound Engine Requirements
+
+All items in this section are proposed until validated in a playable prototype.
+
+### Voice Architecture
+
+- Six voices by default
+- Poly, mono, legato, unison, and chord play modes
+- Configurable voice allocation: oldest, newest, lowest, highest, and round-robin where applicable
+- Constant-time and constant-rate glide
+- Per-voice pan spread
+- Per-voice deterministic tuning and component variation
+- Sustain pedal, pitch bend, velocity, mod wheel, and channel aftertouch
+- MPE deferred until normal MIDI behavior and automation are stable
+
+### Oscillator Section
+
+Two primary oscillators per voice:
+
+- Triangle, saw, and pulse families with continuous shape control
+- Octave, semitone, fine tune, and pulse width
+- Hard sync
+- Oscillator 2 low-frequency mode
+- Linear and exponential frequency modulation on selected routes
+- Audio-rate shape and pulse-width modulation
+- Sub oscillator derived from oscillator 1
+- White and pink noise sources
+- Anti-aliased output across the supported pitch range
+
+Proposed implementation direction:
+
+- Band-limited oscillator technique selected through listening and aliasing tests
+- Phase behavior defined explicitly for free-running and retrigger modes
+- Oscillator randomness seeded into saved state when it affects repeatability
+
+### Mixer
+
+- Oscillator 1 level
+- Oscillator 2 level
+- Sub oscillator level
+- Noise level
+- Feedback or external utility signal level
+- Nonlinear pre-filter drive with calibrated headroom
+
+### Filter Section
+
+- Filter A: nonlinear resonant 24 dB/octave low-pass ladder-style topology
+- Filter B: resonant 12 dB/octave high-pass topology
+- Serial A-to-B, serial B-to-A, and parallel routing
+- Keyboard tracking
+- Bipolar envelope amount
+- Audio-rate cutoff modulation from supported sources
+- Stable resonance and self-oscillation behavior across sample rates
+- Optional oversampling limited to nonlinear or alias-prone sections where it produces an audible benefit
+
+### Envelopes And Modulators
+
+- Filter ADSR
+- Amplifier ADSR
+- Loopable auxiliary AD envelope
+- Per-voice LFO
+- Global LFO
+- Triangle, saw, reverse saw, square, sample-and-hold, and smooth random LFO shapes
+- Free-running, note-retrigger, and transport-synchronized modes
+- Bipolar modulation depths where musically appropriate
+
+### Poly Mod
+
+The dedicated fast modulation section should allow:
+
+- Oscillator 2 and filter envelope as primary sources
+- Oscillator 1 pitch, shape, and pulse width as destinations
+- Filter A and Filter B cutoff as destinations
+- Positive and negative depth
+- Audio-rate processing for oscillator-derived routes
+
+### Effects
+
+Version 1 candidates:
+
+- Spring-style reverb
+- Stereo bucket-brigade-style delay
+- Chorus
+- Analog drive/distortion
+
+Effects are bypassable and must not be required for the factory Init preset to sound finished. Final effect count and routing will be set after the dry voice is validated.
+
+### Performance Tools
+
+- Arpeggiator with latch, direction, octave range, gate, swing, and transport sync
+- Up to 64 sequencer steps
+- Polyphonic notes per step
+- At least two parameter or modulation lanes
+- Probability and ratcheting are stretch goals, not foundation requirements
+
+## Patch System Contract
+
+### Fixed Normalled Path
+
+The default signal path is:
+
+`Oscillators/Noise -> Mixer/Drive -> Filter Routing -> Amplifier -> Effects -> Output`
+
+Default control routes include keyboard pitch to oscillators, filter envelope to filter cutoff, amplifier envelope to VCA, and performance inputs to their conventional destinations.
+
+### Connection Behavior
+
+- Connecting a cable to a break-normal input replaces its default route.
+- A deliberate alternate gesture adds to the default route without breaking it.
+- An output can feed multiple inputs without consuming a separate mult module.
+- Each connection has source, destination, bipolar depth, and smoothing metadata.
+- Disconnecting the last replacing cable restores the normalled route.
+- Cable creation and deletion participate in undo/redo.
+
+The exact alternate gesture must be discoverable through visual feedback and documented outside the main performance surface.
+
+### Signal Domains
+
+Every port declares a domain:
+
+- `AudioPerVoice`: per-voice audio-rate signal
+- `ControlPerVoice`: per-voice control signal
+- `ControlGlobal`: one global control value broadcast where allowed
+- `GatePerVoice`: per-voice event/gate signal
+- `GateGlobal`: global clock or transport event
+
+Connections are allowed only when their domains have a defined conversion. Global control may broadcast to voices. Per-voice signals must not be silently collapsed into a global signal.
+
+### Patch Slots
+
+Initial proposal: 16 fixed, serialized patch slots.
+
+Each slot contains:
+
+- Stable slot identifier
+- Source port identifier
+- Destination port identifier
+- Bipolar depth
+- Add or replace behavior
+- Smoothing mode or rate class
+- Enabled state
+- UI color and optional display metadata
+
+Fixed slots make patch state, host automation, migration, and preset recall tractable. The graphical cable interface is a view and editor for these slots, not a separate source of truth.
+
+### Rate Classes
+
+- Audio-rate routes process at sample rate.
+- Fast control routes process at an explicitly chosen subdivision with interpolation.
+- Slow controls may process per block with smoothing.
+- Route rate is determined by source/destination capability, not only by what is cheapest.
+
+### Feedback
+
+General zero-delay cycles are not supported in the first version. Intentional feedback must pass through a dedicated feedback utility with a defined minimum delay. The graph compiler must reject or safely break unsupported cycles without crashing or producing unbounded output.
+
+### Initial Port Candidates
+
+Sources:
+
+- Oscillator 1 and 2 audio
+- Sub oscillator and noise
+- Filter A and B outputs
+- Filter, amplifier, and auxiliary envelopes
+- LFO wave outputs
+- Sample and hold
+- Note pitch, gate, velocity, aftertouch, and mod wheel
+- Sequencer modulation lanes
+- Feedback utility output
+
+Destinations:
+
+- Oscillator pitch, shape, pulse width, FM amount, and sync
+- Mixer source levels
+- Filter cutoff, resonance, drive, and routing-related modulation where safe
+- Envelope times and amounts
+- VCA level and pan
+- LFO rate
+- Effect parameters
+- Feedback utility input
+
+The final port list will be reduced to routes that are useful, testable, and understandable.
+
+## Software Architecture
+
+### Technology Direction
+
+- Language: C++20 or the latest common subset supported by the chosen toolchain
+- Framework: JUCE with CMake is proposed
+- Build configuration: CMake presets for supported platforms and build types
+- DSP and UI separated from plug-in-format wrappers
+- Automated tests runnable without opening a DAW
+
+JUCE licensing and the product's intended distribution model must be resolved before framework acceptance.
+
+### Module Boundaries
+
+Proposed source layout:
+
+```text
+Source/
+  Plugin/          Host wrappers, processor, editor, parameter registration
+  Engine/          Synth engine, voices, rendering, MIDI interpretation
+  DSP/             Oscillators, filters, envelopes, modulation, effects
+  Patch/           Port registry, patch slots, graph validation and execution
+  Parameters/      Stable IDs, ranges, text conversion, migration
+  State/           Presets, serialization, schema versions
+  UI/              Components, layout, patch cables, accessibility
+  Utilities/       Real-time-safe helpers, math, diagnostics
+Tests/
+  Unit/
+  DSP/
+  State/
+  Integration/
+```
+
+Exact folders may change during scaffolding, but the ownership boundaries should remain clear.
+
+### Real-Time Safety
+
+The audio callback must not:
+
+- Allocate or free heap memory
+- Lock a mutex
+- Perform file, network, logging, or UI operations
+- Build or mutate a patch graph directly
+- Depend on host block size being constant
+
+State and graph changes must be prepared away from the audio thread and transferred using bounded, real-time-safe mechanisms. DSP state must handle sample-rate and block-size changes explicitly.
+
+### Parameters And Automation
+
+- Parameter IDs are permanent once released.
+- UI labels may change without changing IDs.
+- Ranges, skew, units, defaults, and text conversion are centralized.
+- Continuous parameters are smoothed at the appropriate DSP boundary.
+- Discrete topology changes are applied safely at block or graph boundaries.
+- Dynamic cable endpoints are represented through fixed patch slot parameters and serialized state.
+- Host automation remains authoritative when automation and direct UI editing conflict.
+
+### State And Presets
+
+- State uses an explicit schema version.
+- Loading performs migration from older supported schemas.
+- Unknown future fields are ignored safely where possible.
+- Presets include all audible engine state, patch slots, sequencer data, and deterministic variation seeds.
+- UI-only transient state is excluded unless it materially improves session recall.
+- Init preset behavior is specified and tested.
+- Corrupt or incomplete state must fail safely without damaging the current project.
+
+### UI Architecture
+
+Primary panel groups:
+
+1. Preset and global performance bar
+2. Oscillators and mixer
+3. Filters
+4. Envelopes and modulation
+5. Sequencer/arpeggiator
+6. Patch bay
+7. Effects and output
+
+Patch UI requirements:
+
+- Drag from output to compatible input
+- Compatible-target highlighting
+- Selected-route highlighting
+- Full, dimmed, selected-only, and hidden cable views
+- Precise inspector for amount and polarity
+- Alternate matrix/list editor backed by the same patch slot model
+- Stable cable rendering cost independent of audio processing
+
+The final visual design requires a dedicated reference and wireframe pass before polished UI implementation.
+
+## Quality Requirements
+
+### DSP Validation
+
+- No NaN or infinity propagation under randomized parameters and MIDI
+- No uncontrolled output when resonance, drive, or feedback is maximized
+- Defined behavior at 44.1, 48, 88.2, 96, and 192 kHz where supported
+- Defined behavior across common buffer sizes, including non-power-of-two sizes
+- Oscillator aliasing measurements and listening tests
+- Filter frequency, resonance, and sample-rate consistency tests
+- Envelope timing tolerance tests
+- Deterministic state-recall tests
+- Silence, denormal, and tail behavior tests
+
+### Plug-In Validation
+
+- Plug-in scanner validation for every shipped binary
+- Parameter automation write/read tests
+- Preset and DAW-session round-trip tests
+- Offline and real-time render comparison within documented tolerances
+- Sample-rate and buffer-size transition tests
+- UI resize and high-DPI tests
+- Host transport, tempo, bypass, suspend, and resume tests
+- Installation, update, and uninstall tests on clean systems
+
+### Performance Budgets
+
+Budgets will be measured during M1 and accepted before broadening the engine.
+
+- No audio-thread allocation after preparation
+- CPU target measured using a defined six-voice stress preset
+- Memory target measured per plug-in instance
+- UI idle and cable-animation costs measured separately from DSP
+- Oversampling defaults selected from evidence, not assumed globally
+
+## Milestones
+
+Only the current milestone should be decomposed further during implementation. Later milestones describe intent and may change after listening tests.
+
+### M0 - Project Foundation
+
+Exit condition: a minimal instrument plug-in and standalone application build reproducibly, pass a smoke test, and establish stable project conventions.
+
+- [x] M0.1 Confirm JUCE, its license, C++ standard, CMake version, and initial formats
+- [x] M0.2 Create repository structure and minimal CMake/JUCE targets
+- [x] M0.3 Define formatting, warnings, assertions, and dependency policy
+- [x] M0.4 Create stable parameter registration skeleton and state schema version 1
+- [x] M0.5 Add a minimal MIDI-to-sine instrument for wrapper validation
+- [x] M0.6 Add unit-test target and one audio-render smoke test
+- [~] M0.7 Validate Standalone, VST3, and AU where available - automated macOS checks pass; FL Studio manual smoke test remains
+- [x] M0.8 Record baseline build instructions and known environment constraints
+
+### M1 - Monophonic Dry Voice
+
+Exit condition: one voice provides a musically convincing oscillator-to-filter-to-amplifier path with tests and a minimal control surface.
+
+- [ ] M1.1 Implement MIDI note, pitch bend, velocity, and gate state
+- [ ] M1.2 Implement oscillator 1 with anti-aliased core shapes
+- [ ] M1.3 Add oscillator 2, tuning, pulse width, and hard sync
+- [ ] M1.4 Add sub oscillator, noise, mixer gain staging, and headroom tests
+- [ ] M1.5 Implement amplifier ADSR and timing tests
+- [ ] M1.6 Prototype low-pass filter candidates and run listening/measurement comparison
+- [ ] M1.7 Accept one low-pass topology and add drive/resonance safeguards
+- [ ] M1.8 Implement filter ADSR, keyboard tracking, and modulation amount
+- [ ] M1.9 Add minimal engineering UI for all current parameters
+- [ ] M1.10 Capture CPU, aliasing, output-level, and sample-rate baselines
+
+### M2 - Polyphonic Engine
+
+Exit condition: six voices play reliably with predictable allocation, unison behavior, deterministic variation, and acceptable CPU usage.
+
+- [ ] M2.1 Separate reusable voice DSP from voice allocation
+- [ ] M2.2 Implement six-voice allocation and note stealing
+- [ ] M2.3 Add mono, legato, glide, and unison modes
+- [ ] M2.4 Add voice pan spread and deterministic drift
+- [ ] M2.5 Test sustain, repeated notes, overlapping notes, and rapid MIDI
+- [ ] M2.6 Measure and optimize the defined stress preset
+
+### M3 - Patch Engine
+
+Exit condition: 16 patch slots safely support recalled per-voice and global modulation, including selected audio-rate routes and defined feedback behavior.
+
+- [ ] M3.1 Finalize port identifiers, domains, and compatibility rules
+- [ ] M3.2 Implement serialized fixed patch slots
+- [ ] M3.3 Implement normalled add/replace behavior
+- [ ] M3.4 Implement global-to-voice control routing
+- [ ] M3.5 Implement per-voice control routing
+- [ ] M3.6 Implement selected audio-rate routes
+- [ ] M3.7 Add graph validation and unsupported-cycle rejection
+- [ ] M3.8 Add dedicated feedback utility
+- [ ] M3.9 Add patch state, migration, automation, and undo tests
+- [ ] M3.10 Add basic cable and matrix editors
+
+### M4 - Complete Voice And Modulation
+
+Exit condition: the agreed voice architecture, dual filters, LFOs, auxiliary envelope, and Poly Mod operate through both direct controls and the patch engine.
+
+- [ ] M4.1 Implement and validate the high-pass filter
+- [ ] M4.2 Implement serial, reverse-serial, and parallel filter routing
+- [ ] M4.3 Add per-voice LFO
+- [ ] M4.4 Add global LFO and transport synchronization
+- [ ] M4.5 Add auxiliary loopable AD envelope
+- [ ] M4.6 Add dedicated Poly Mod controls and fast routes
+- [ ] M4.7 Finalize version 1 patch ports
+
+### M5 - Performance Tools
+
+Exit condition: the arpeggiator and sequencer synchronize reliably, save their state, and interact correctly with host transport and automation.
+
+- [ ] M5.1 Implement shared musical clock and transport model
+- [ ] M5.2 Implement arpeggiator core modes
+- [ ] M5.3 Implement sequencer note data model and playback
+- [ ] M5.4 Add modulation lanes
+- [ ] M5.5 Add editing UI and preset state
+- [ ] M5.6 Test tempo changes, looping, seek, stop/start, and offline render
+
+### M6 - Effects And Output
+
+Exit condition: the selected effect chain adds character without hiding dry-engine problems and behaves correctly during bypass, tails, and state recall.
+
+- [ ] M6.1 Finalize effect list and ordering model through prototypes
+- [ ] M6.2 Implement spring-style reverb
+- [ ] M6.3 Implement stereo delay
+- [ ] M6.4 Implement chorus if retained after review
+- [ ] M6.5 Implement output drive, level, metering, and soft protection
+- [ ] M6.6 Validate tails, bypass, mono compatibility, and automation
+
+### M7 - Production Interface And Presets
+
+Exit condition: the resizable production UI is complete, accessible, performant, and accompanied by a representative factory preset library.
+
+- [ ] M7.1 Approve visual direction and interaction wireframes
+- [ ] M7.2 Build reusable control and module components
+- [ ] M7.3 Implement responsive panel layout and resizing
+- [ ] M7.4 Complete cable rendering and route inspector
+- [ ] M7.5 Complete matrix/list patch editor
+- [ ] M7.6 Add preset browser, tags, favorites, and Init
+- [ ] M7.7 Build and level-match factory presets
+- [ ] M7.8 Perform accessibility, high-DPI, and minimum-size review
+
+### M8 - Compatibility And Release
+
+Exit condition: signed installers pass the supported-host matrix and the release has reproducible artifacts, documentation, and rollback capability.
+
+- [ ] M8.1 Freeze parameter IDs and preset schema for 1.0
+- [ ] M8.2 Run automated plug-in validators
+- [ ] M8.3 Complete host/OS/architecture compatibility matrix
+- [ ] M8.4 Add crash diagnostics that respect user privacy
+- [ ] M8.5 Build macOS signing/notarization pipeline
+- [ ] M8.6 Build Windows signing and installer pipeline
+- [ ] M8.7 Test clean install, update, downgrade policy, and uninstall
+- [ ] M8.8 Complete user documentation and release notes
+- [ ] M8.9 Produce and archive release artifacts
+
+## Decision Log
+
+### D-001 - Semi-Modular Product Model
+
+- Date: 2026-07-17
+- Status: Confirmed
+- Decision: The instrument has a complete normalled signal path plus a virtual patch system.
+- Reason: It must be immediately playable while preserving hardware-like experimentation.
+- Consequence: The patch layer extends and overrides a fixed architecture rather than becoming an unrestricted modular host.
+
+### D-002 - Polyphonic Character
+
+- Date: 2026-07-17
+- Status: Proposed
+- Decision: Use six primary voices with mono and unison modes.
+- Reason: Six voices aligns the product concept with manageable first-version CPU and UI complexity.
+- Validation: Confirm through stress tests and musical evaluation during M2.
+
+### D-003 - Fixed Patch Slots
+
+- Date: 2026-07-17
+- Status: Proposed
+- Decision: Represent visible cables with 16 fixed, serialized patch slots.
+- Reason: Stable slots simplify host automation, preset migration, undo, and real-time graph updates.
+- Validation: Prototype representative patches before freezing the slot count.
+
+### D-004 - Initial Plug-In Formats
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: Ship VST3 and Standalone on Windows/macOS, plus AU on macOS. Defer AAX and CLAP.
+- Reason: This covers the initial named DAWs without bringing AAX release requirements into core DSP development.
+- Consequence: macOS builds are universal (`arm64` and `x86_64`) with a macOS 13.0 deployment target; Windows builds target x86-64.
+
+### D-005 - Framework
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: Use JUCE 8.0.13 as a pinned Git submodule with CMake 3.25+ and C++20.
+- Reason: One codebase supports the required desktop plug-in wrappers, standalone builds, UI, and host integration. The JUCE source is dual-licensed under AGPLv3 and JUCE's commercial licence; this closed-source project proceeds under the applicable JUCE 8 commercial tier.
+- Consequence: Reconfirm commercial-tier eligibility and terms before any public or paid distribution. Do not switch to AGPL without explicitly changing the distribution model.
+
+### D-007 - Stable VST3 Identity Policy
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: Keep VST3 parameter identities independent of VST2 by setting `JUCE_VST3_CAN_REPLACE_VST2=0`.
+- Reason: Grand Prophet 2 has never shipped as VST2. Stable textual parameter IDs and version hints are the source of automation compatibility, with no unnecessary VST2 migration contract.
+- Consequence: Never rename or recycle registered parameter IDs. Add state migrations for any future schema changes.
+
+### D-006 - Product Name
+
+- Date: 2026-07-17
+- Status: Confirmed for development
+- Decision: Use Grand Prophet 2 by LUSKII as the project identity.
+- Consequence: Complete brand and trademark review before commercial release or public marketing.
+
+## Open Questions
+
+These questions are recorded but should be answered only when their milestone needs them.
+
+- Is six voices final, or should users be able to select a higher voice count?
+- Is JUCE licensing compatible with the intended commercial or free distribution model?
+- Which macOS and Windows versions will be supported at 1.0?
+- Which oscillator and ladder-filter algorithms best meet the sound and CPU targets?
+- Should patch amounts be automatable individually for all 16 slots?
+- Which inputs break their normalled connection, and which always sum?
+- What is the maximum accepted latency introduced by oversampling or effect processing?
+- Are user preset files intended to be portable across operating systems?
+- What UI reference was intended by "a refined version of this," and is that reference available locally?
+- Will the product need copy protection, a serial number, or no licensing system?
+
+## Current Focus
+
+Work only on M0 until its exit condition is satisfied.
+
+Next bounded task: **M0.7 - FL Studio 2026 manual host smoke test.** Scan the installed development VST3, instantiate it, play MIDI, automate Output Gain, save a project, reopen it, and confirm the parameter and sound state are retained. Then mark M0 complete and begin M1.1.
+
+## Session Handoff
+
+### Last Session
+
+- Initialized the Git repository and pinned JUCE `8.0.13` at commit `7c9d3783b127263d72bb65fe0a7e2dc8a02a7ac2` as `ThirdParty/JUCE`.
+- Added CMake presets for macOS ARM64 Debug, macOS universal Release, and Windows x86-64 Release, plus a macOS/Windows GitHub Actions workflow.
+- Implemented the M0 diagnostic MIDI-to-sine instrument, a single stable `master.outputGainDb` parameter, versioned state schema 1, and a minimal resizable diagnostic editor.
+- Added automated tests for parameter identity, state rejection/round-trip, MIDI audio generation at multiple sample rates and block sizes, and gain automation.
+- Validated macOS universal Release: all automated tests pass; VST3 passes pluginval 1.0.4 at strictness 5; AU passes Apple's `auval`; VST3, AU, and Standalone binaries contain `arm64` and `x86_64` slices and pass deep strict code-signature verification.
+- Installed current ARM64 Debug VST3 and AU bundles to `~/Library/Audio/Plug-Ins` using `scripts/install-dev-macos.sh`.
+
+### Resume Instructions
+
+1. Read this document and inspect the workspace for changes made after its Last updated date.
+2. Confirm the Current Focus still matches completed work.
+3. Complete the FL Studio manual smoke test before selecting the first incomplete task in M1.
+4. Keep the task within its stated exit condition.
+5. Update this handoff, relevant decisions, task states, and Last updated before ending the session.
+
+### Known Blockers
+
+- FL Studio 2026 manual scan/play/automation/save-reopen validation is pending.
+- Windows build and pluginval validation will run after the initial GitHub push; local Windows validation requires a Windows environment.
+- The intended UI reference image or artifact is not present in the workspace.
+
+## Document History
+
+| Version | Date | Summary |
+| --- | --- | --- |
+| 0.1.0 | 2026-07-17 | Initial product requirements, architecture direction, milestone plan, decisions, and session handoff |
+| 0.2.0 | 2026-07-17 | Implemented M0 foundation, accepted framework and wrapper decisions, and recorded local validation and remaining host checks |
