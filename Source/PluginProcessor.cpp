@@ -42,6 +42,8 @@ PluginProcessor::PluginProcessor()
     ampReleaseSeconds = raw(parameter::ampReleaseSeconds);
     voicePanSpread = raw(parameter::voicePanSpread);
     voiceDriftCents = raw(parameter::voiceDriftCents);
+    voicePlayMode = raw(parameter::voicePlayMode);
+    voiceGlideSeconds = raw(parameter::voiceGlideSeconds);
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int)
@@ -148,7 +150,7 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = parameters.copyState();
     state.setProperty(parameter::schemaVersion, parameter::currentStateSchemaVersion, nullptr);
-    state.setProperty(parameter::pluginVersion, "0.3.0", nullptr);
+    state.setProperty(parameter::pluginVersion, "0.4.0", nullptr);
 
     juce::MemoryOutputStream stream(destData, false);
     state.writeToStream(stream);
@@ -232,6 +234,9 @@ DryVoiceSettings PluginProcessor::getDryVoiceSettings() const
                              ampReleaseSeconds->load() };
     settings.voicePanSpread = voicePanSpread->load();
     settings.voiceDriftCents = voiceDriftCents->load();
+    settings.voicePlayMode = static_cast<VoicePlayMode>(
+        juce::jlimit(0, 3, static_cast<int>(voicePlayMode->load())));
+    settings.voiceGlideSeconds = voiceGlideSeconds->load();
     return settings;
 }
 } // namespace gp2

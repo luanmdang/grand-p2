@@ -5,10 +5,10 @@
 ## Document Control
 
 - Last updated: 2026-07-17
-- Document version: 0.4.0
+- Document version: 0.5.0
 - Project phase: M2 polyphonic engine
 - Current milestone: M2 - Polyphonic Engine
-- Current task: M2.3 - Add mono, legato, glide, and unison modes
+- Current task: M2.5 - Expand MIDI behavior coverage
 - Maintainers: LUSKII and contributing agents
 
 ## How To Use This Document
@@ -478,9 +478,9 @@ Exit condition: six voices play reliably with predictable allocation, unison beh
 
 - [x] M2.1 Separate reusable voice DSP from voice allocation
 - [x] M2.2 Implement six-voice allocation and note stealing
-- [ ] M2.3 Add mono, legato, glide, and unison modes
+- [x] M2.3 Add mono, legato, glide, and unison modes
 - [x] M2.4 Add voice pan spread and deterministic drift
-- [~] M2.5 Test sustain, repeated notes, overlapping notes, and rapid MIDI - chord, stealing, and release tests added; sustain/repeated/rapid MIDI remain
+- [~] M2.5 Test sustain, repeated notes, overlapping notes, and rapid MIDI - chord, stealing, release, held-note fallback, and legato-envelope tests added; sustain/repeated/rapid MIDI remain
 - [ ] M2.6 Measure and optimize the defined stress preset
 
 ### M3 - Patch Engine
@@ -625,6 +625,14 @@ Exit condition: signed installers pass the supported-host matrix and the release
 - Reason: This adds width and analog variation while remaining reproducible in DAW sessions and avoiding audio-thread allocation.
 - Consequence: Drift is seeded from the voice index and MIDI note, not wall-clock randomness. Mono/legato/glide and unison require an explicit allocation layer in M2.3 rather than changing this deterministic contract.
 
+### D-010 - Fixed-Size Performance Allocation
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: Poly mode delegates to JUCE's normal six-voice allocator. Mono, legato, and unison use a fixed 16-channel by 128-note held-note table; legato retargets the existing primary voice without restarting its envelopes, and unison starts the six voice pool with equal-power level compensation.
+- Reason: This keeps the established polyphonic behavior intact while making performance-mode state deterministic and allocation-free on the audio thread.
+- Consequence: Sustain-pedal behavior and rapid/repeated-note edge cases are intentionally covered by M2.5 before the allocation design is considered complete.
+
 ### D-006 - Product Name
 
 - Date: 2026-07-17
@@ -651,7 +659,7 @@ These questions are recorded but should be answered only when their milestone ne
 
 The user explicitly directed work to proceed into M2 before the remaining M0 FL Studio manual check and M1 listening evidence. Keep both checks open and run them against the current build.
 
-Next bounded task: **M2.3 - allocation modes.** Add an explicit allocation layer for mono, legato, glide, and unison without breaking existing parameter/state identities or six-voice polyphonic behavior.
+Next bounded task: **M2.5 - MIDI behavior coverage.** Add sustain, repeated-note, overlapping-note, and rapid-MIDI tests, then correct any allocation semantics exposed by those cases.
 
 ## Session Handoff
 
@@ -666,12 +674,13 @@ Next bounded task: **M2.3 - allocation modes.** Add an explicit allocation layer
 - GitHub Actions passed macOS universal and Windows x86-64 build, test, pluginval, and AU validation for the M0 commit.
 - Implemented M1 `0.2.0`: a monophonic MIDI voice with anti-aliased triangle/saw/pulse oscillators, oscillator-2 tuning and hard sync, sub/noise mixer, calibrated drive, state-variable low-pass filter, filter/amp ADSRs, stable module-scoped parameter IDs, engineering UI, and focused DSP tests.
 - Implemented M2 `0.3.0` initial increment: six concurrently allocated voices, note stealing, deterministic per-voice drift, pan spread, UI controls, and chord/stealing/release tests.
+- Implemented M2 `0.4.0` performance increment: stable play-mode and glide parameters, Poly/Mono/Legato/Unison allocation, fixed-size held-note tracking, envelope-preserving legato, equal-power unison compensation, UI controls, and focused behavior tests.
 
 ### Resume Instructions
 
 1. Read this document and inspect the workspace for changes made after its Last updated date.
 2. Confirm the Current Focus still matches completed work.
-3. Complete M2.3 without changing prior parameter IDs, then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
+3. Complete M2.5 sustain/repeated/rapid MIDI coverage without changing prior parameter IDs, then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
 4. Keep the task within its stated exit condition.
 5. Update this handoff, relevant decisions, task states, and Last updated before ending the session.
 
@@ -689,3 +698,4 @@ Next bounded task: **M2.3 - allocation modes.** Add an explicit allocation layer
 | 0.2.0 | 2026-07-17 | Implemented M0 foundation, accepted framework and wrapper decisions, and recorded local validation and remaining host checks |
 | 0.3.0 | 2026-07-17 | Implemented M1 monophonic dry-voice prototype, parameter/UI contract, DSP tests, and low-pass prototype decision |
 | 0.4.0 | 2026-07-17 | Implemented initial M2 six-voice allocation, deterministic variation, pan spread, and allocation tests |
+| 0.5.0 | 2026-07-17 | Implemented M2 performance allocation, play modes, glide, unison compensation, and behavior tests |

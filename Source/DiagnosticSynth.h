@@ -4,6 +4,7 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include <array>
+#include <memory>
 
 namespace gp2
 {
@@ -12,6 +13,14 @@ enum class OscillatorWaveform : int
     triangle,
     saw,
     pulse
+};
+
+enum class VoicePlayMode : int
+{
+    poly,
+    mono,
+    legato,
+    unison
 };
 
 struct DryVoiceSettings
@@ -45,6 +54,9 @@ struct DryVoiceSettings
     juce::ADSR::Parameters ampEnvelope { 0.01f, 0.12f, 0.8f, 0.3f };
     float voicePanSpread = 0.65f;
     float voiceDriftCents = 3.0f;
+    VoicePlayMode voicePlayMode = VoicePlayMode::poly;
+    float voiceGlideSeconds = 0.0f;
+    float voiceOutputGain = 1.0f;
 };
 
 class MonophonicSound final : public juce::SynthesiserSound
@@ -73,6 +85,7 @@ public:
     void setCurrentPlaybackSampleRate(double newRate) override;
 
     void setSettings(const DryVoiceSettings& newSettings);
+    void retargetNote(int midiNoteNumber, float velocity, int currentPitchWheelPosition);
 
 private:
     class Oscillator
@@ -91,7 +104,8 @@ private:
     };
 
     void updateEnvelopeParameters();
-    double getOscillatorFrequency(float octave, float semitone, float fineCents) const;
+    double getOscillatorFrequency(double midiPitch, float octave, float semitone, float fineCents) const;
+    void setPitchTarget(int midiNoteNumber, float velocity, int currentPitchWheelPosition);
     float nextNoise() noexcept;
 
     DryVoiceSettings settings;
@@ -105,20 +119,27 @@ private:
     int midiNote = 69;
     int pitchWheel = 8192;
     int voiceIndex = 0;
+    juce::SmoothedValue<double, juce::ValueSmoothingTypes::Linear> midiPitch;
+    double lastMidiPitch = 69.0;
+    bool hasLastMidiPitch = false;
+    float configuredGlideSeconds = 0.0f;
     std::uint32_t noiseState = 0x4c55534bu;
 };
+
+class PerformanceSynthesiser;
 
 class PolyphonicSynth
 {
 public:
     PolyphonicSynth();
+    ~PolyphonicSynth();
 
     void prepare(double sampleRate);
     void setSettings(const DryVoiceSettings& settings);
     void render(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi);
 
 private:
-    juce::Synthesiser synth;
+    std::unique_ptr<PerformanceSynthesiser> synth;
     std::array<MonophonicVoice*, 6> voices {};
 };
 } // namespace gp2

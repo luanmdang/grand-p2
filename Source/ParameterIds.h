@@ -49,6 +49,8 @@ inline constexpr auto ampReleaseSeconds = "amp.releaseSeconds";
 
 inline constexpr auto voicePanSpread = "voice.panSpread";
 inline constexpr auto voiceDriftCents = "voice.driftCents";
+inline constexpr auto voicePlayMode = "voice.playMode";
+inline constexpr auto voiceGlideSeconds = "voice.glideSeconds";
 
 inline constexpr int currentStateSchemaVersion = 1;
 inline constexpr int outputGainVersionHint = 1;
@@ -131,6 +133,12 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
 
     addFloat(voicePanSpread, "Voice Pan Spread", { 0.0f, 1.0f, 0.001f }, 0.65f);
     addFloat(voiceDriftCents, "Voice Drift", { 0.0f, 20.0f, 0.01f }, 3.0f, "ct");
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { voicePlayMode, 1 },
+        "Play Mode",
+        juce::StringArray { "Poly", "Mono", "Legato", "Unison" },
+        0));
+    addFloat(voiceGlideSeconds, "Glide", { 0.0f, 2.0f, 0.001f }, 0.0f, "s");
 
     return layout;
 }

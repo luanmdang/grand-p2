@@ -95,19 +95,19 @@ void MonophonicVoice::startNote(int midiNoteNumber,
                                 juce::SynthesiserSound*,
                                 int currentPitchWheelPosition)
 {
-    midiNote = midiNoteNumber;
-    pitchWheel = currentPitchWheelPosition;
-    noteLevel = juce::jlimit(0.0f, 1.0f, velocity);
-    noiseState = 0x4c55534bu ^ static_cast<std::uint32_t>(midiNoteNumber * 7919)
-                 ^ static_cast<std::uint32_t>(voiceIndex * 104729);
-    const auto driftSeed = noiseState * 1664525u + 1013904223u;
-    const auto normalisedDrift = static_cast<float>((driftSeed >> 8) & 0xffffu) / 65535.0f * 2.0f - 1.0f;
-    currentDriftCents = normalisedDrift * settings.voiceDriftCents;
+    setPitchTarget(midiNoteNumber, velocity, currentPitchWheelPosition);
     oscillator1.reset();
     oscillator2.reset();
     lowPassFilter.reset();
     ampEnvelope.noteOn();
     filterEnvelope.noteOn();
+}
+
+void MonophonicVoice::retargetNote(int midiNoteNumber,
+                                   float velocity,
+                                   int currentPitchWheelPosition)
+{
+    setPitchTarget(midiNoteNumber, velocity, currentPitchWheelPosition);
 }
 
 void MonophonicVoice::stopNote(float, bool allowTailOff)
@@ -142,6 +142,9 @@ void MonophonicVoice::setCurrentPlaybackSampleRate(double newRate)
     juce::SynthesiserVoice::setCurrentPlaybackSampleRate(newRate);
     ampEnvelope.setSampleRate(newRate);
     filterEnvelope.setSampleRate(newRate);
+    midiPitch.reset(newRate, settings.voiceGlideSeconds);
+    midiPitch.setCurrentAndTargetValue(lastMidiPitch);
+    configuredGlideSeconds = settings.voiceGlideSeconds;
     lowPassFilter.prepare({ newRate, 1, 2 });
     lowPassFilter.setType(juce::dsp::StateVariableTPTFilterType::lowpass);
     lowPassFilter.reset();
@@ -149,7 +152,16 @@ void MonophonicVoice::setCurrentPlaybackSampleRate(double newRate)
 
 void MonophonicVoice::setSettings(const DryVoiceSettings& newSettings)
 {
+    const auto glideChanged = newSettings.voiceGlideSeconds != configuredGlideSeconds;
     settings = newSettings;
+
+    if (glideChanged)
+    {
+        midiPitch.reset(getSampleRate(), settings.voiceGlideSeconds);
+        midiPitch.setCurrentAndTargetValue(lastMidiPitch);
+        configuredGlideSeconds = settings.voiceGlideSeconds;
+    }
+
     updateEnvelopeParameters();
 }
 
@@ -160,14 +172,6 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
     if (getSampleRate() <= 0.0)
         return;
 
-    const auto oscillator1Frequency = getOscillatorFrequency(settings.osc1Octave,
-                                                              settings.osc1Semitone,
-                                                              settings.osc1FineCents);
-    const auto oscillator2Frequency = settings.osc2LowFrequency
-                                          ? static_cast<double>(settings.osc2LowFrequencyRateHz)
-                                          : getOscillatorFrequency(settings.osc2Octave,
-                                                                   settings.osc2Semitone,
-                                                                   settings.osc2FineCents);
     const auto oscillator1Gain = juce::Decibels::decibelsToGain(settings.osc1LevelDb);
     const auto oscillator2Gain = juce::Decibels::decibelsToGain(settings.osc2LevelDb);
     const auto subGain = juce::Decibels::decibelsToGain(settings.subLevelDb);
@@ -188,6 +192,19 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
 
     for (int sampleOffset = 0; sampleOffset < numSamples; ++sampleOffset)
     {
+        const auto currentMidiPitch = midiPitch.getNextValue();
+        lastMidiPitch = currentMidiPitch;
+        hasLastMidiPitch = true;
+        const auto oscillator1Frequency = getOscillatorFrequency(currentMidiPitch,
+                                                                  settings.osc1Octave,
+                                                                  settings.osc1Semitone,
+                                                                  settings.osc1FineCents);
+        const auto oscillator2Frequency = settings.osc2LowFrequency
+                                              ? static_cast<double>(settings.osc2LowFrequencyRateHz)
+                                              : getOscillatorFrequency(currentMidiPitch,
+                                                                       settings.osc2Octave,
+                                                                       settings.osc2Semitone,
+                                                                       settings.osc2FineCents);
         float oscillator1Sample = 0.0f;
         const auto oscillator1Wrapped = oscillator1.advance(
             oscillator1Frequency,
@@ -225,7 +242,9 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
         {
             const auto filteredSample = lowPassFilter.processSample(channel, outputSample);
             const auto panGain = channel == 0 ? leftGain : rightGain;
-            outputBuffer.addSample(channel, startSample + sampleOffset, filteredSample * panGain);
+            outputBuffer.addSample(channel,
+                                   startSample + sampleOffset,
+                                   filteredSample * panGain * settings.voiceOutputGain);
         }
     }
 
@@ -242,12 +261,39 @@ void MonophonicVoice::updateEnvelopeParameters()
     filterEnvelope.setParameters(settings.filterEnvelope);
 }
 
-double MonophonicVoice::getOscillatorFrequency(float octave, float semitone, float fineCents) const
+double MonophonicVoice::getOscillatorFrequency(double midiPitchToUse,
+                                               float octave,
+                                               float semitone,
+                                               float fineCents) const
 {
     const auto pitchWheelSemitones = (static_cast<double>(pitchWheel) - 8192.0) / 8192.0 * 2.0;
-    const auto midiPitch = static_cast<double>(midiNote) + pitchWheelSemitones + octave * 12.0
-                           + semitone + fineCents / 100.0 + currentDriftCents / 100.0;
-    return 440.0 * std::pow(2.0, (midiPitch - 69.0) / 12.0);
+    const auto oscillatorMidiPitch = midiPitchToUse + pitchWheelSemitones + octave * 12.0
+                                     + semitone + fineCents / 100.0 + currentDriftCents / 100.0;
+    return 440.0 * std::pow(2.0, (oscillatorMidiPitch - 69.0) / 12.0);
+}
+
+void MonophonicVoice::setPitchTarget(int midiNoteNumber,
+                                     float velocity,
+                                     int currentPitchWheelPosition)
+{
+    midiNote = midiNoteNumber;
+    pitchWheel = currentPitchWheelPosition;
+    noteLevel = juce::jlimit(0.0f, 1.0f, velocity);
+    noiseState = 0x4c55534bu ^ static_cast<std::uint32_t>(midiNoteNumber * 7919)
+                 ^ static_cast<std::uint32_t>(voiceIndex * 104729);
+    const auto driftSeed = noiseState * 1664525u + 1013904223u;
+    const auto normalisedDrift = static_cast<float>((driftSeed >> 8) & 0xffffu) / 65535.0f * 2.0f - 1.0f;
+    currentDriftCents = normalisedDrift * settings.voiceDriftCents;
+
+    midiPitch.reset(getSampleRate(), settings.voiceGlideSeconds);
+
+    if (! hasLastMidiPitch || settings.voiceGlideSeconds <= 0.0f)
+        midiPitch.setCurrentAndTargetValue(static_cast<double>(midiNoteNumber));
+    else
+    {
+        midiPitch.setCurrentAndTargetValue(lastMidiPitch);
+        midiPitch.setTargetValue(static_cast<double>(midiNoteNumber));
+    }
 }
 
 float MonophonicVoice::nextNoise() noexcept
@@ -260,32 +306,246 @@ float MonophonicVoice::nextNoise() noexcept
            - 1.0f;
 }
 
-PolyphonicSynth::PolyphonicSynth()
+class PerformanceSynthesiser final : public juce::Synthesiser
 {
-    synth.setNoteStealingEnabled(true);
-
-    for (int index = 0; index < static_cast<int>(voices.size()); ++index)
+public:
+    explicit PerformanceSynthesiser(const std::array<MonophonicVoice*, 6>& voicePoolToUse)
+        : voicePool(voicePoolToUse)
     {
-        voices[static_cast<size_t>(index)] = new MonophonicVoice(index);
-        synth.addVoice(voices[static_cast<size_t>(index)]);
+        setNoteStealingEnabled(true);
     }
 
-    synth.addSound(new MonophonicSound());
+    void setPlayMode(VoicePlayMode newMode)
+    {
+        if (mode == newMode)
+            return;
+
+        juce::Synthesiser::allNotesOff(0, false);
+        clearHeldNotes();
+        activeNote = -1;
+        mode = newMode;
+    }
+
+    void noteOn(int midiChannel, int midiNoteNumber, float velocity) override
+    {
+        if (mode == VoicePlayMode::poly)
+        {
+            juce::Synthesiser::noteOn(midiChannel, midiNoteNumber, velocity);
+            return;
+        }
+
+        rememberNote(midiChannel, midiNoteNumber, velocity);
+
+        if (mode == VoicePlayMode::unison)
+        {
+            startUnison(midiChannel, midiNoteNumber, velocity);
+            return;
+        }
+
+        if (activeNote < 0)
+        {
+            startPrimary(midiChannel, midiNoteNumber, velocity);
+            return;
+        }
+
+        if (mode == VoicePlayMode::legato)
+            primaryVoice()->retargetNote(midiNoteNumber, velocity, lastPitchWheelValues[midiChannel - 1]);
+        else
+            startPrimary(midiChannel, midiNoteNumber, velocity);
+
+        activeChannel = midiChannel;
+        activeNote = midiNoteNumber;
+    }
+
+    void noteOff(int midiChannel, int midiNoteNumber, float velocity, bool allowTailOff) override
+    {
+        if (mode == VoicePlayMode::poly)
+        {
+            juce::Synthesiser::noteOff(midiChannel, midiNoteNumber, velocity, allowTailOff);
+            return;
+        }
+
+        forgetNote(midiChannel, midiNoteNumber);
+
+        if (midiChannel != activeChannel || midiNoteNumber != activeNote)
+            return;
+
+        const auto fallback = newestHeldNote();
+
+        if (fallback.note >= 0)
+        {
+            if (mode == VoicePlayMode::unison)
+                startUnison(fallback.channel, fallback.note, fallback.velocity);
+            else if (mode == VoicePlayMode::legato)
+                primaryVoice()->retargetNote(fallback.note,
+                                             fallback.velocity,
+                                             lastPitchWheelValues[fallback.channel - 1]);
+            else
+                startPrimary(fallback.channel, fallback.note, fallback.velocity);
+
+            activeChannel = fallback.channel;
+            activeNote = fallback.note;
+            return;
+        }
+
+        if (mode == VoicePlayMode::unison)
+            stopUnison(velocity, allowTailOff);
+        else
+            stopVoice(primaryVoice(), velocity, allowTailOff);
+
+        activeNote = -1;
+    }
+
+    void allNotesOff(int midiChannel, bool allowTailOff) override
+    {
+        juce::Synthesiser::allNotesOff(midiChannel, allowTailOff);
+
+        if (midiChannel <= 0 || midiChannel == activeChannel)
+        {
+            clearHeldNotes();
+            activeNote = -1;
+        }
+    }
+
+private:
+    struct HeldNote
+    {
+        int count = 0;
+        float velocity = 0.0f;
+        std::uint64_t order = 0;
+    };
+
+    struct NoteSelection
+    {
+        int channel = 1;
+        int note = -1;
+        float velocity = 0.0f;
+        std::uint64_t order = 0;
+    };
+
+    static constexpr int heldNoteCount = 16 * 128;
+
+    static int heldNoteIndex(int midiChannel, int midiNoteNumber)
+    {
+        return (juce::jlimit(1, 16, midiChannel) - 1) * 128 + juce::jlimit(0, 127, midiNoteNumber);
+    }
+
+    MonophonicVoice* primaryVoice() const noexcept
+    {
+        return voicePool.front();
+    }
+
+    void rememberNote(int midiChannel, int midiNoteNumber, float velocity)
+    {
+        auto& held = heldNotes[static_cast<size_t>(heldNoteIndex(midiChannel, midiNoteNumber))];
+        ++held.count;
+        held.velocity = velocity;
+        held.order = ++noteOrder;
+    }
+
+    void forgetNote(int midiChannel, int midiNoteNumber)
+    {
+        auto& held = heldNotes[static_cast<size_t>(heldNoteIndex(midiChannel, midiNoteNumber))];
+
+        if (held.count > 0)
+            --held.count;
+    }
+
+    NoteSelection newestHeldNote() const
+    {
+        NoteSelection newest;
+
+        for (int channel = 1; channel <= 16; ++channel)
+        {
+            for (int note = 0; note < 128; ++note)
+            {
+                const auto& held = heldNotes[static_cast<size_t>(heldNoteIndex(channel, note))];
+
+                if (held.count > 0 && held.order > newest.order)
+                    newest = { channel, note, held.velocity, held.order };
+            }
+        }
+
+        return newest;
+    }
+
+    void clearHeldNotes()
+    {
+        heldNotes.fill({});
+    }
+
+    void startPrimary(int midiChannel, int midiNoteNumber, float velocity)
+    {
+        if (primaryVoice()->isVoiceActive())
+            stopVoice(primaryVoice(), 0.0f, false);
+
+        startVoice(primaryVoice(), getSound(0).get(), midiChannel, midiNoteNumber, velocity);
+        activeChannel = midiChannel;
+        activeNote = midiNoteNumber;
+    }
+
+    void startUnison(int midiChannel, int midiNoteNumber, float velocity)
+    {
+        stopUnison(0.0f, false);
+
+        for (auto* voice : voicePool)
+            startVoice(voice, getSound(0).get(), midiChannel, midiNoteNumber, velocity);
+
+        activeChannel = midiChannel;
+        activeNote = midiNoteNumber;
+    }
+
+    void stopUnison(float velocity, bool allowTailOff)
+    {
+        for (auto* voice : voicePool)
+        {
+            if (voice->isVoiceActive())
+                stopVoice(voice, velocity, allowTailOff);
+        }
+    }
+
+    VoicePlayMode mode = VoicePlayMode::poly;
+    int activeChannel = 1;
+    int activeNote = -1;
+    std::uint64_t noteOrder = 0;
+    std::array<HeldNote, heldNoteCount> heldNotes {};
+    const std::array<MonophonicVoice*, 6>& voicePool;
+};
+
+PolyphonicSynth::PolyphonicSynth()
+{
+    for (int index = 0; index < static_cast<int>(voices.size()); ++index)
+        voices[static_cast<size_t>(index)] = new MonophonicVoice(index);
+
+    synth = std::make_unique<PerformanceSynthesiser>(voices);
+
+    for (auto* voice : voices)
+        synth->addVoice(voice);
+
+    synth->addSound(new MonophonicSound());
 }
+
+PolyphonicSynth::~PolyphonicSynth() = default;
 
 void PolyphonicSynth::prepare(double sampleRate)
 {
-    synth.setCurrentPlaybackSampleRate(sampleRate);
+    synth->setCurrentPlaybackSampleRate(sampleRate);
 }
 
-void PolyphonicSynth::setSettings(const DryVoiceSettings& settings)
+void PolyphonicSynth::setSettings(const DryVoiceSettings& newSettings)
 {
+    synth->setPlayMode(newSettings.voicePlayMode);
+    auto settings = newSettings;
+    settings.voiceOutputGain = settings.voicePlayMode == VoicePlayMode::unison
+                                  ? 1.0f / std::sqrt(static_cast<float>(voices.size()))
+                                  : 1.0f;
+
     for (auto* voice : voices)
         voice->setSettings(settings);
 }
 
 void PolyphonicSynth::render(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi)
 {
-    synth.renderNextBlock(audio, midi, 0, audio.getNumSamples());
+    synth->renderNextBlock(audio, midi, 0, audio.getNumSamples());
 }
 } // namespace gp2

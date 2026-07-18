@@ -97,8 +97,8 @@ void testParameterLayout()
                                          gp2::parameter::outputGainDb)->getDefaultValue(),
                                      parameter->convertTo0to1(-18.0f)),
             "Output gain default changed");
-    require(static_cast<juce::AudioProcessor&>(processor).getParameters().size() == 33,
-            "M1 parameter inventory changed unexpectedly");
+    require(static_cast<juce::AudioProcessor&>(processor).getParameters().size() == 35,
+            "M2 parameter inventory changed unexpectedly");
     require(processor.getParameters().getParameter(gp2::parameter::osc1Waveform) != nullptr,
             "Oscillator 1 waveform parameter is missing");
     require(processor.getParameters().getParameter(gp2::parameter::filterCutoffHz) != nullptr,
@@ -107,6 +107,8 @@ void testParameterLayout()
             "Amplifier release parameter is missing");
     require(processor.getParameters().getParameter(gp2::parameter::voicePanSpread) != nullptr,
             "Voice pan spread parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::voicePlayMode) != nullptr,
+            "Play mode parameter is missing");
 }
 
 void testStateRoundTripAndRejection()
@@ -114,6 +116,8 @@ void testStateRoundTripAndRejection()
     gp2::PluginProcessor source;
     auto* sourceParameter = source.getParameters().getParameter(gp2::parameter::outputGainDb);
     sourceParameter->setValueNotifyingHost(sourceParameter->convertTo0to1(-6.0f));
+    setParameter(source, gp2::parameter::voicePlayMode, 3.0f);
+    setParameter(source, gp2::parameter::voiceGlideSeconds, 0.42f);
 
     juce::MemoryBlock state;
     source.getStateInformation(state);
@@ -123,6 +127,15 @@ void testStateRoundTripAndRejection()
     const auto restoredGain = restored.getParameters().getRawParameterValue(
         gp2::parameter::outputGainDb)->load();
     require(std::abs(restoredGain + 6.0f) < 0.001f, "State did not restore output gain");
+    require(juce::approximatelyEqual(restored.getParameters().getRawParameterValue(
+                                         gp2::parameter::voicePlayMode)->load(),
+                                     3.0f),
+            "State did not restore play mode");
+    require(std::abs(restored.getParameters().getRawParameterValue(
+                         gp2::parameter::voiceGlideSeconds)->load()
+                     - 0.42f)
+                < 0.002f,
+            "State did not restore glide time");
 
     auto* restoredParameter = restored.getParameters().getParameter(gp2::parameter::outputGainDb);
     restoredParameter->setValueNotifyingHost(restoredParameter->convertTo0to1(-24.0f));
@@ -337,6 +350,77 @@ void testPolyphonicVoiceAllocation()
     require(getPeak(releaseBlock) < 0.0001f, "Polyphonic note releases did not decay to silence");
 }
 
+void testPerformanceModes()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+    const auto configure = [](gp2::PluginProcessor& processor, float playMode)
+    {
+        processor.prepareToPlay(sampleRate, blockSize);
+        setParameter(processor, gp2::parameter::outputGainDb, 0.0f);
+        setParameter(processor, gp2::parameter::osc1LevelDb, -6.0f);
+        setParameter(processor, gp2::parameter::filterEnvelopeAmount, 0.0f);
+        setParameter(processor, gp2::parameter::ampAttackSeconds, 0.002f);
+        setParameter(processor, gp2::parameter::ampDecaySeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampSustain, 1.0f);
+        setParameter(processor, gp2::parameter::voicePanSpread, 0.5f);
+        setParameter(processor, gp2::parameter::voicePlayMode, playMode);
+        setParameter(processor, gp2::parameter::voiceGlideSeconds, 0.04f);
+    };
+
+    for (const auto mode : std::array { 1.0f, 2.0f, 3.0f })
+    {
+        gp2::PluginProcessor processor;
+        configure(processor, mode);
+
+        juce::MidiBuffer noteOn;
+        noteOn.addEvent(juce::MidiMessage::noteOn(1, 60, 0.8f), 0);
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.06), noteOn);
+
+        juce::MidiBuffer higherNote;
+        higherNote.addEvent(juce::MidiMessage::noteOn(1, 67, 0.8f), 0);
+        std::vector<float> transition;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.08), higherNote, &transition);
+        require(getRms(transition) > 0.01f, "Performance mode note transition rendered silence");
+
+        juce::MidiBuffer releaseHigherNote;
+        releaseHigherNote.addEvent(juce::MidiMessage::noteOff(1, 67), 0);
+        std::vector<float> fallback;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.08), releaseHigherNote, &fallback);
+        require(getRms(fallback) > 0.01f, "Performance mode did not return to the held note");
+
+        juce::MidiBuffer releaseAll;
+        releaseAll.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+        juce::AudioBuffer<float> releaseBlock(2, blockSize);
+        processor.processBlock(releaseBlock, releaseAll);
+        juce::MidiBuffer emptyMidi;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.7), emptyMidi);
+        processor.processBlock(releaseBlock, emptyMidi);
+        require(getPeak(releaseBlock) < 0.0001f, "Performance mode note release did not decay to silence");
+    }
+
+    const auto transitionRms = [&configure](float playMode)
+    {
+        gp2::PluginProcessor processor;
+        configure(processor, playMode);
+        setParameter(processor, gp2::parameter::ampAttackSeconds, 0.1f);
+        setParameter(processor, gp2::parameter::voiceGlideSeconds, 0.0f);
+
+        juce::MidiBuffer noteOn;
+        noteOn.addEvent(juce::MidiMessage::noteOn(1, 60, 0.9f), 0);
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.08), noteOn);
+
+        juce::MidiBuffer higherNote;
+        higherNote.addEvent(juce::MidiMessage::noteOn(1, 67, 0.9f), 0);
+        std::vector<float> transition;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.015), higherNote, &transition);
+        return getRms(transition);
+    };
+
+    require(transitionRms(2.0f) > transitionRms(1.0f) * 2.0f,
+            "Legato mode retriggered the amplifier envelope");
+}
+
 void testEditorConstruction()
 {
     gp2::PluginProcessor processor;
@@ -353,13 +437,14 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     using Test = std::pair<const char*, void (*)()>;
-    const std::array<Test, 7> tests {
+    const std::array<Test, 8> tests {
         Test { "Parameter layout", &testParameterLayout },
         Test { "State round trip", &testStateRoundTripAndRejection },
         Test { "Audio rendering", &testAudioRendering },
         Test { "Dry voice controls", &testDryVoiceControls },
         Test { "Gain automation", &testGainAutomation },
         Test { "Polyphonic voice allocation", &testPolyphonicVoiceAllocation },
+        Test { "Performance modes", &testPerformanceModes },
         Test { "Editor construction", &testEditorConstruction },
     };
 

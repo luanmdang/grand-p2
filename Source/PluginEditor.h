@@ -34,10 +34,12 @@ private:
     juce::Label versionLabel;
     juce::ComboBox osc1Waveform;
     juce::ComboBox osc2Waveform;
+    juce::ComboBox playMode;
     juce::ToggleButton osc2LowFrequency;
     juce::ToggleButton osc2HardSync;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> osc1WaveformAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> osc2WaveformAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> playModeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> osc2LowFrequencyAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> osc2HardSyncAttachment;
     std::vector<std::unique_ptr<RotaryControl>> controls;

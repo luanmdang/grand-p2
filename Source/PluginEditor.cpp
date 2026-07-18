@@ -28,7 +28,7 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
     titleLabel.setColour(juce::Label::textColourId, textPrimary);
     addAndMakeVisible(titleLabel);
 
-    subtitleLabel.setText("LUSKII  /  MONOPHONIC DRY VOICE", juce::dontSendNotification);
+    subtitleLabel.setText("LUSKII  /  POLYPHONIC DRY VOICE", juce::dontSendNotification);
     subtitleLabel.setFont(juce::FontOptions { 10.5f });
     subtitleLabel.setColour(juce::Label::textColourId, textSecondary);
     addAndMakeVisible(subtitleLabel);
@@ -38,7 +38,7 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
     midiStatusLabel.setColour(juce::Label::textColourId, textSecondary);
     addAndMakeVisible(midiStatusLabel);
 
-    versionLabel.setText("v0.3.0  /  SIX-VOICE ENGINEERING BUILD", juce::dontSendNotification);
+    versionLabel.setText("v0.4.0  /  PERFORMANCE ENGINEERING BUILD", juce::dontSendNotification);
     versionLabel.setFont(juce::FontOptions { 10.0f });
     versionLabel.setColour(juce::Label::textColourId, textSecondary);
     versionLabel.setJustificationType(juce::Justification::right);
@@ -55,6 +55,17 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
         addAndMakeVisible(*waveform);
     }
 
+    for (const auto [name, id] : std::array { std::pair { "POLY", 1 },
+                                               std::pair { "MONO", 2 },
+                                               std::pair { "LEGATO", 3 },
+                                               std::pair { "UNISON", 4 } })
+        playMode.addItem(name, id);
+
+    playMode.setColour(juce::ComboBox::backgroundColourId, moduleBackground);
+    playMode.setColour(juce::ComboBox::outlineColourId, moduleEdge);
+    playMode.setColour(juce::ComboBox::textColourId, textPrimary);
+    addAndMakeVisible(playMode);
+
     osc2LowFrequency.setButtonText("LOW FREQ");
     osc2HardSync.setButtonText("SYNC");
     for (auto* button : { &osc2LowFrequency, &osc2HardSync })
@@ -68,6 +79,8 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
         processor.getParameters(), parameter::osc1Waveform, osc1Waveform);
     osc2WaveformAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
         processor.getParameters(), parameter::osc2Waveform, osc2Waveform);
+    playModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+        processor.getParameters(), parameter::voicePlayMode, playMode);
     osc2LowFrequencyAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
         processor.getParameters(), parameter::osc2LowFrequency, osc2LowFrequency);
     osc2HardSyncAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
@@ -92,6 +105,7 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
     addRotaryControl(parameter::outputGainDb, "OUTPUT", " dB");
     addRotaryControl(parameter::voicePanSpread, "PAN SPREAD");
     addRotaryControl(parameter::voiceDriftCents, "DRIFT", " ct");
+    addRotaryControl(parameter::voiceGlideSeconds, "GLIDE", " s");
 
     addRotaryControl(parameter::filterCutoffHz, "CUTOFF", " Hz");
     addRotaryControl(parameter::filterResonance, "RESONANCE");
@@ -153,7 +167,7 @@ void PluginEditor::paint(juce::Graphics& graphics)
 
 void PluginEditor::resized()
 {
-    if (controls.size() != 29)
+    if (controls.size() != 30)
         return;
 
     auto content = getLocalBounds().reduced(18);
@@ -162,7 +176,9 @@ void PluginEditor::resized()
     const auto columnWidth = (content.getWidth() - 16) / 3;
     const auto rowHeight = (content.getHeight() - 8) / 2;
 
-    titleLabel.setBounds(header.removeFromTop(28));
+    auto titleRow = header.removeFromTop(28);
+    playMode.setBounds(titleRow.removeFromRight(116));
+    titleLabel.setBounds(titleRow);
     subtitleLabel.setBounds(header.removeFromTop(18));
     midiStatusLabel.setBounds(32, footer.getY(), 44, footer.getHeight());
     versionLabel.setBounds(footer.withTrimmedLeft(90));
@@ -188,10 +204,10 @@ void PluginEditor::resized()
     osc2HardSync.setBounds(osc2TopRow);
     layoutModule(osc2Bounds, 5, 6);
 
-    layoutModule(moduleBounds(2, 0).reduced(10).withTrimmedTop(24), 11, 6);
-    layoutModule(moduleBounds(0, 1).reduced(10).withTrimmedTop(24), 17, 4);
-    layoutModule(moduleBounds(1, 1).reduced(10).withTrimmedTop(24), 21, 4);
-    layoutModule(moduleBounds(2, 1).reduced(10).withTrimmedTop(24), 25, 4);
+    layoutModule(moduleBounds(2, 0).reduced(10).withTrimmedTop(24), 11, 7);
+    layoutModule(moduleBounds(0, 1).reduced(10).withTrimmedTop(24), 18, 4);
+    layoutModule(moduleBounds(1, 1).reduced(10).withTrimmedTop(24), 22, 4);
+    layoutModule(moduleBounds(2, 1).reduced(10).withTrimmedTop(24), 26, 4);
 }
 
 void PluginEditor::addRotaryControl(const char* parameterId, const char* label, const char* suffix)

@@ -80,6 +80,8 @@ private:
     std::atomic<float>* ampReleaseSeconds = nullptr;
     std::atomic<float>* voicePanSpread = nullptr;
     std::atomic<float>* voiceDriftCents = nullptr;
+    std::atomic<float>* voicePlayMode = nullptr;
+    std::atomic<float>* voiceGlideSeconds = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

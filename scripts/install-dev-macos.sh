@@ -14,6 +14,8 @@ if [[ ! -d "${vst3_source}" || ! -d "${au_source}" ]]; then
 fi
 
 mkdir -p "${plugin_root}/VST3" "${plugin_root}/Components"
+rm -rf "${plugin_root}/VST3/Grand Prophet 2.vst3"
+rm -rf "${plugin_root}/Components/Grand Prophet 2.component"
 ditto "${vst3_source}" "${plugin_root}/VST3/Grand Prophet 2.vst3"
 ditto "${au_source}" "${plugin_root}/Components/Grand Prophet 2.component"
 killall -9 AudioComponentRegistrar >/dev/null 2>&1 || true
