@@ -38,7 +38,7 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
     midiStatusLabel.setColour(juce::Label::textColourId, textSecondary);
     addAndMakeVisible(midiStatusLabel);
 
-    versionLabel.setText("v0.4.0  /  PERFORMANCE ENGINEERING BUILD", juce::dontSendNotification);
+    versionLabel.setText("v0.5.0  /  MIDI ENGINEERING BUILD", juce::dontSendNotification);
     versionLabel.setFont(juce::FontOptions { 10.0f });
     versionLabel.setColour(juce::Label::textColourId, textSecondary);
     versionLabel.setJustificationType(juce::Justification::right);

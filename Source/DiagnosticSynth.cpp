@@ -322,7 +322,9 @@ public:
 
         juce::Synthesiser::allNotesOff(0, false);
         clearHeldNotes();
+        sustainPedals.fill(false);
         activeNote = -1;
+        activeSustainHold = false;
         mode = newMode;
     }
 
@@ -339,12 +341,14 @@ public:
         if (mode == VoicePlayMode::unison)
         {
             startUnison(midiChannel, midiNoteNumber, velocity);
+            activeSustainHold = false;
             return;
         }
 
         if (activeNote < 0)
         {
             startPrimary(midiChannel, midiNoteNumber, velocity);
+            activeSustainHold = false;
             return;
         }
 
@@ -355,6 +359,7 @@ public:
 
         activeChannel = midiChannel;
         activeNote = midiNoteNumber;
+        activeSustainHold = false;
     }
 
     void noteOff(int midiChannel, int midiNoteNumber, float velocity, bool allowTailOff) override
@@ -365,35 +370,44 @@ public:
             return;
         }
 
-        forgetNote(midiChannel, midiNoteNumber);
+        const auto noteRemainsHeld = forgetNote(midiChannel, midiNoteNumber);
+
+        if (noteRemainsHeld)
+            return;
 
         if (midiChannel != activeChannel || midiNoteNumber != activeNote)
             return;
 
-        const auto fallback = newestHeldNote();
-
-        if (fallback.note >= 0)
+        if (sustainPedals[static_cast<size_t>(midiChannel - 1)])
         {
-            if (mode == VoicePlayMode::unison)
-                startUnison(fallback.channel, fallback.note, fallback.velocity);
-            else if (mode == VoicePlayMode::legato)
-                primaryVoice()->retargetNote(fallback.note,
-                                             fallback.velocity,
-                                             lastPitchWheelValues[fallback.channel - 1]);
-            else
-                startPrimary(fallback.channel, fallback.note, fallback.velocity);
-
-            activeChannel = fallback.channel;
-            activeNote = fallback.note;
+            activeSustainHold = true;
             return;
         }
 
-        if (mode == VoicePlayMode::unison)
-            stopUnison(velocity, allowTailOff);
-        else
-            stopVoice(primaryVoice(), velocity, allowTailOff);
+        releaseOrRestoreHeldNote(velocity, allowTailOff);
+    }
 
-        activeNote = -1;
+    void handleController(int midiChannel, int controllerNumber, int controllerValue) override
+    {
+        if (mode == VoicePlayMode::poly)
+        {
+            juce::Synthesiser::handleController(midiChannel, controllerNumber, controllerValue);
+            return;
+        }
+
+        if (controllerNumber != 64)
+        {
+            juce::Synthesiser::handleController(midiChannel, controllerNumber, controllerValue);
+            return;
+        }
+
+        const auto channel = juce::jlimit(1, 16, midiChannel);
+        const auto wasDown = sustainPedals[static_cast<size_t>(channel - 1)];
+        const auto isDown = controllerValue >= 64;
+        sustainPedals[static_cast<size_t>(channel - 1)] = isDown;
+
+        if (wasDown && ! isDown && activeSustainHold && activeChannel == channel)
+            releaseOrRestoreHeldNote(0.0f, true);
     }
 
     void allNotesOff(int midiChannel, bool allowTailOff) override
@@ -403,7 +417,9 @@ public:
         if (midiChannel <= 0 || midiChannel == activeChannel)
         {
             clearHeldNotes();
+            sustainPedals.fill(false);
             activeNote = -1;
+            activeSustainHold = false;
         }
     }
 
@@ -443,12 +459,14 @@ private:
         held.order = ++noteOrder;
     }
 
-    void forgetNote(int midiChannel, int midiNoteNumber)
+    bool forgetNote(int midiChannel, int midiNoteNumber)
     {
         auto& held = heldNotes[static_cast<size_t>(heldNoteIndex(midiChannel, midiNoteNumber))];
 
         if (held.count > 0)
             --held.count;
+
+        return held.count > 0;
     }
 
     NoteSelection newestHeldNote() const
@@ -472,6 +490,36 @@ private:
     void clearHeldNotes()
     {
         heldNotes.fill({});
+    }
+
+    void releaseOrRestoreHeldNote(float velocity, bool allowTailOff)
+    {
+        const auto fallback = newestHeldNote();
+
+        if (fallback.note >= 0)
+        {
+            if (mode == VoicePlayMode::unison)
+                startUnison(fallback.channel, fallback.note, fallback.velocity);
+            else if (mode == VoicePlayMode::legato)
+                primaryVoice()->retargetNote(fallback.note,
+                                             fallback.velocity,
+                                             lastPitchWheelValues[fallback.channel - 1]);
+            else
+                startPrimary(fallback.channel, fallback.note, fallback.velocity);
+
+            activeChannel = fallback.channel;
+            activeNote = fallback.note;
+            activeSustainHold = false;
+            return;
+        }
+
+        if (mode == VoicePlayMode::unison)
+            stopUnison(velocity, allowTailOff);
+        else
+            stopVoice(primaryVoice(), velocity, allowTailOff);
+
+        activeNote = -1;
+        activeSustainHold = false;
     }
 
     void startPrimary(int midiChannel, int midiNoteNumber, float velocity)
@@ -507,8 +555,10 @@ private:
     VoicePlayMode mode = VoicePlayMode::poly;
     int activeChannel = 1;
     int activeNote = -1;
+    bool activeSustainHold = false;
     std::uint64_t noteOrder = 0;
     std::array<HeldNote, heldNoteCount> heldNotes {};
+    std::array<bool, 16> sustainPedals {};
     const std::array<MonophonicVoice*, 6>& voicePool;
 };
 

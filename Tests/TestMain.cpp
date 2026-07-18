@@ -421,6 +421,82 @@ void testPerformanceModes()
             "Legato mode retriggered the amplifier envelope");
 }
 
+void testPerformanceMidiEdgeCases()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+    const auto configure = [](gp2::PluginProcessor& processor, float playMode)
+    {
+        processor.prepareToPlay(sampleRate, blockSize);
+        setParameter(processor, gp2::parameter::outputGainDb, 0.0f);
+        setParameter(processor, gp2::parameter::osc1LevelDb, -6.0f);
+        setParameter(processor, gp2::parameter::filterEnvelopeAmount, 0.0f);
+        setParameter(processor, gp2::parameter::ampAttackSeconds, 0.002f);
+        setParameter(processor, gp2::parameter::ampDecaySeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampSustain, 1.0f);
+        setParameter(processor, gp2::parameter::voicePlayMode, playMode);
+    };
+
+    for (const auto mode : std::array { 1.0f, 2.0f, 3.0f })
+    {
+        gp2::PluginProcessor processor;
+        configure(processor, mode);
+
+        juce::MidiBuffer repeatedNoteOn;
+        repeatedNoteOn.addEvent(juce::MidiMessage::noteOn(1, 60, 0.8f), 0);
+        repeatedNoteOn.addEvent(juce::MidiMessage::noteOn(1, 60, 0.8f), 12);
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.08), repeatedNoteOn);
+
+        juce::MidiBuffer firstRepeatedNoteOff;
+        firstRepeatedNoteOff.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+        std::vector<float> stillHeld;
+        render(processor,
+               blockSize,
+               static_cast<int>(sampleRate * 0.05),
+               firstRepeatedNoteOff,
+               &stillHeld);
+        require(getRms(stillHeld) > 0.01f, "Repeated note released before its final note-off");
+
+        juce::MidiBuffer sustainDown;
+        sustainDown.addEvent(juce::MidiMessage::controllerEvent(1, 64, 127), 0);
+        juce::AudioBuffer<float> controlBlock(2, blockSize);
+        processor.processBlock(controlBlock, sustainDown);
+
+        juce::MidiBuffer finalNoteOff;
+        finalNoteOff.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+        std::vector<float> sustained;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.06), finalNoteOff, &sustained);
+        require(getRms(sustained) > 0.01f, "Sustain pedal did not hold the performance voice");
+
+        juce::MidiBuffer sustainUp;
+        sustainUp.addEvent(juce::MidiMessage::controllerEvent(1, 64, 0), 0);
+        processor.processBlock(controlBlock, sustainUp);
+        juce::MidiBuffer emptyMidi;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.7), emptyMidi);
+        juce::AudioBuffer<float> finalBlock(2, blockSize);
+        processor.processBlock(finalBlock, emptyMidi);
+        require(getPeak(finalBlock) < 0.0001f, "Sustain release did not silence the performance voice");
+    }
+
+    gp2::PluginProcessor processor;
+    configure(processor, 2.0f);
+    juce::MidiBuffer rapidMidi;
+
+    for (int index = 0; index < 24; ++index)
+    {
+        const auto note = 48 + index % 24;
+        const auto position = index * 5;
+        rapidMidi.addEvent(juce::MidiMessage::noteOn(1, note, 0.7f), position);
+        rapidMidi.addEvent(juce::MidiMessage::noteOff(1, note), position + 2);
+    }
+
+    std::vector<float> rapidOutput;
+    render(processor, blockSize, 512, rapidMidi, &rapidOutput);
+
+    for (const auto sample : rapidOutput)
+        require(std::isfinite(sample), "Rapid MIDI rendered non-finite audio");
+}
+
 void testEditorConstruction()
 {
     gp2::PluginProcessor processor;
@@ -437,7 +513,7 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     using Test = std::pair<const char*, void (*)()>;
-    const std::array<Test, 8> tests {
+    const std::array<Test, 9> tests {
         Test { "Parameter layout", &testParameterLayout },
         Test { "State round trip", &testStateRoundTripAndRejection },
         Test { "Audio rendering", &testAudioRendering },
@@ -445,6 +521,7 @@ int main()
         Test { "Gain automation", &testGainAutomation },
         Test { "Polyphonic voice allocation", &testPolyphonicVoiceAllocation },
         Test { "Performance modes", &testPerformanceModes },
+        Test { "Performance MIDI edge cases", &testPerformanceMidiEdgeCases },
         Test { "Editor construction", &testEditorConstruction },
     };
 

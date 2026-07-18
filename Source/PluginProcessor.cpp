@@ -150,7 +150,7 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = parameters.copyState();
     state.setProperty(parameter::schemaVersion, parameter::currentStateSchemaVersion, nullptr);
-    state.setProperty(parameter::pluginVersion, "0.4.0", nullptr);
+    state.setProperty(parameter::pluginVersion, "0.5.0", nullptr);
 
     juce::MemoryOutputStream stream(destData, false);
     state.writeToStream(stream);
