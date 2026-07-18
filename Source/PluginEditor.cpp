@@ -97,6 +97,38 @@ public:
         const auto armed = editor.isPatchJackArmed(descriptor.id);
         const auto validTarget = editor.isValidPatchTarget(descriptor.id);
         const auto hovered = editor.hoveredPatchPort == descriptor.id;
+        const auto pointerOver = isMouseOverOrDragging();
+        const auto compatibleHovered = validTarget && (hovered || pointerOver);
+        const auto pastelDomain = domainColour.interpolatedWith(ivory, 0.54f);
+        auto pulse = 0.0f;
+        if (validTarget)
+        {
+            const auto cycle = std::fmod(juce::Time::getMillisecondCounterHiRes(), 1400.0) / 1400.0;
+            pulse = 0.5f + 0.5f * std::sin(
+                static_cast<float>(cycle) * juce::MathConstants<float>::twoPi);
+        }
+
+        // Partner cells receive a pale technical-diagram callout. The armed
+        // origin uses an ink frame instead, so the two roles remain obvious
+        // even when colour perception is limited.
+        const auto cell = getLocalBounds().toFloat().reduced(1.5f);
+        if (validTarget)
+        {
+            graphics.setColour(pastelDomain.withAlpha(compatibleHovered ? 0.44f
+                                                                        : 0.24f + 0.10f * pulse));
+            graphics.fillRoundedRectangle(cell, 2.0f);
+            graphics.setColour(domainColour.withAlpha(compatibleHovered ? 1.0f : 0.82f));
+            graphics.drawRoundedRectangle(cell, 2.0f, compatibleHovered ? 1.8f : 1.35f);
+        }
+        else if (armed)
+        {
+            graphics.setColour(ivory.withAlpha(0.76f));
+            graphics.fillRoundedRectangle(cell, 2.0f);
+            graphics.setColour(nearBlack);
+            graphics.drawRoundedRectangle(cell, 2.0f, 1.5f);
+            graphics.setColour(domainColour);
+            graphics.drawRoundedRectangle(cell.reduced(2.0f), 1.2f, 1.2f);
+        }
 
         auto labelBounds = getLocalBounds();
         if (descriptor.direction == PatchPortDirection::source)
@@ -104,9 +136,10 @@ public:
         else
             labelBounds.removeFromTop(24);
 
-        graphics.setFont(juce::FontOptions { 7.7f, juce::Font::bold });
-        graphics.setColour((isMouseOverOrDragging() || connected) ? nearBlack
-                                                                   : mutedIvory);
+        graphics.setFont(editor.designLookAndFeel.instrumentFont(
+            8.0f, DesignLookAndFeel::TextWeight::medium, 0.01f));
+        graphics.setColour((pointerOver || connected || armed || validTarget) ? nearBlack
+                                                                               : mutedIvory);
         graphics.drawFittedText(shortPatchPortName(descriptor.id),
                                 labelBounds.reduced(1),
                                 juce::Justification::centred,
@@ -115,21 +148,46 @@ public:
 
         if (validTarget)
         {
-            graphics.setColour(domainColour.withAlpha(hovered ? 0.72f : 0.42f));
-            const auto radius = hovered ? 16.0f : 14.0f;
-            graphics.drawEllipse(centre.x - radius,
-                                 centre.y - radius,
-                                 radius * 2.0f,
-                                 radius * 2.0f,
-                                 hovered ? 2.0f : 1.3f);
+            const auto outerRadius = (compatibleHovered ? 17.8f : 16.0f) + pulse * 1.25f;
+            graphics.setColour(pastelDomain.withAlpha(compatibleHovered ? 0.52f
+                                                                        : 0.28f + 0.12f * pulse));
+            graphics.fillEllipse(centre.x - outerRadius,
+                                 centre.y - outerRadius,
+                                 outerRadius * 2.0f,
+                                 outerRadius * 2.0f);
+            graphics.setColour(domainColour.withAlpha(compatibleHovered ? 1.0f : 0.90f));
+            graphics.drawEllipse(centre.x - outerRadius,
+                                 centre.y - outerRadius,
+                                 outerRadius * 2.0f,
+                                 outerRadius * 2.0f,
+                                 compatibleHovered ? 2.2f : 1.65f);
+            const auto innerHaloRadius = compatibleHovered ? 13.8f : 13.2f;
+            graphics.setColour(nearBlack.withAlpha(compatibleHovered ? 0.80f : 0.58f));
+            graphics.drawEllipse(centre.x - innerHaloRadius,
+                                 centre.y - innerHaloRadius,
+                                 innerHaloRadius * 2.0f,
+                                 innerHaloRadius * 2.0f,
+                                 1.0f);
         }
 
         if (armed)
         {
-            graphics.setColour(domainColour.withAlpha(0.16f));
-            graphics.fillEllipse(centre.x - 15.0f, centre.y - 15.0f, 30.0f, 30.0f);
+            graphics.setColour(domainColour.withAlpha(0.18f));
+            graphics.fillEllipse(centre.x - 15.2f, centre.y - 15.2f, 30.4f, 30.4f);
+            graphics.setColour(nearBlack);
+            graphics.drawEllipse(centre.x - 15.0f, centre.y - 15.0f, 30.0f, 30.0f, 1.25f);
             graphics.setColour(domainColour);
-            graphics.drawEllipse(centre.x - 14.0f, centre.y - 14.0f, 28.0f, 28.0f, 1.6f);
+            graphics.drawEllipse(centre.x - 13.2f, centre.y - 13.2f, 26.4f, 26.4f, 2.2f);
+
+            for (int tick = 0; tick < 4; ++tick)
+            {
+                const auto angle = static_cast<float>(tick) * juce::MathConstants<float>::halfPi;
+                const auto direction = juce::Point<float> { std::sin(angle), -std::cos(angle) };
+                graphics.setColour(nearBlack);
+                graphics.drawLine({ centre + direction * 15.8f,
+                                    centre + direction * 18.4f },
+                                  1.4f);
+            }
         }
 
         // Flat nickel-and-ink socket construction, matching the manual-style
@@ -153,11 +211,38 @@ public:
                                       true);
         graphics.strokePath(socketHighlight, juce::PathStrokeType { 1.0f });
 
-        if (connected)
+        if (armed)
+        {
+            graphics.setColour(domainColour);
+            graphics.fillEllipse(centre.x - 5.3f, centre.y - 5.3f, 10.6f, 10.6f);
+            graphics.setColour(nearBlack);
+            graphics.fillEllipse(centre.x - 2.0f, centre.y - 2.0f, 4.0f, 4.0f);
+            graphics.setColour(ivory);
+            graphics.fillRect(centre.x - 0.65f, centre.y - 3.4f, 1.3f, 6.8f);
+        }
+        else if (validTarget)
+        {
+            graphics.setColour(ivory);
+            graphics.fillEllipse(centre.x - 5.3f, centre.y - 5.3f, 10.6f, 10.6f);
+            graphics.setColour(domainColour.darker(compatibleHovered ? 0.18f : 0.08f));
+            const auto coreRadius = compatibleHovered ? 3.7f : 3.1f;
+            graphics.fillEllipse(centre.x - coreRadius,
+                                 centre.y - coreRadius,
+                                 coreRadius * 2.0f,
+                                 coreRadius * 2.0f);
+            graphics.setColour(nearBlack);
+            graphics.fillEllipse(centre.x - 1.15f, centre.y - 1.15f, 2.3f, 2.3f);
+        }
+        else if (connected)
         {
             graphics.setColour(domainColour);
             graphics.drawEllipse(centre.x - 8.1f, centre.y - 8.1f, 16.2f, 16.2f, 2.0f);
             graphics.fillEllipse(centre.x - 1.8f, centre.y - 1.8f, 3.6f, 3.6f);
+        }
+        else if (pointerOver)
+        {
+            graphics.setColour(nearBlack.withAlpha(0.76f));
+            graphics.drawEllipse(centre.x - 11.8f, centre.y - 11.8f, 23.6f, 23.6f, 1.15f);
         }
     }
 
@@ -266,19 +351,25 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
 
     chassisImage = juce::ImageCache::getFromMemory(BinaryData::manual_chassis_png,
                                                    BinaryData::manual_chassis_pngSize);
+    luskiiStickerImage = juce::ImageCache::getFromMemory(BinaryData::luskii_sticker_png,
+                                                         BinaryData::luskii_sticker_pngSize);
 
-    subtitleLabel.setText("PATCHABLE ANALOG POLYSYNTH  /  SIX VOICES", juce::dontSendNotification);
-    subtitleLabel.setFont(juce::FontOptions { 10.0f, juce::Font::bold });
+    subtitleLabel.setText("PATCHABLE POLYSYNTH  /  SIX VOICES", juce::dontSendNotification);
+    subtitleLabel.setFont(designLookAndFeel.instrumentFont(
+        9.5f, DesignLookAndFeel::TextWeight::medium, 0.035f));
+    subtitleLabel.setMinimumHorizontalScale(0.88f);
     subtitleLabel.setColour(juce::Label::textColourId, ivory);
     addAndMakeVisible(subtitleLabel);
 
     midiStatusLabel.setText("MIDI", juce::dontSendNotification);
-    midiStatusLabel.setFont(juce::FontOptions { 9.0f, juce::Font::bold });
+    midiStatusLabel.setFont(designLookAndFeel.instrumentFont(
+        9.0f, DesignLookAndFeel::TextWeight::medium));
     midiStatusLabel.setColour(juce::Label::textColourId, mutedIvory);
     addAndMakeVisible(midiStatusLabel);
 
     versionLabel.setText("v0.14.0  /  HANDWIRED EDITION", juce::dontSendNotification);
-    versionLabel.setFont(juce::FontOptions { 8.5f, juce::Font::bold });
+    versionLabel.setFont(designLookAndFeel.instrumentFont(
+        8.5f, DesignLookAndFeel::TextWeight::regular));
     versionLabel.setColour(juce::Label::textColourId, mutedIvory);
     versionLabel.setJustificationType(juce::Justification::right);
     addAndMakeVisible(versionLabel);
@@ -311,7 +402,8 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
     addAndMakeVisible(presetBrowser);
 
     presetTagLabel.setText("INIT  /  FACTORY", juce::dontSendNotification);
-    presetTagLabel.setFont(juce::FontOptions { 8.0f, juce::Font::bold });
+    presetTagLabel.setFont(designLookAndFeel.instrumentFont(
+        8.5f, DesignLookAndFeel::TextWeight::medium, 0.02f));
     presetTagLabel.setColour(juce::Label::textColourId, cyanPanel);
     addAndMakeVisible(presetTagLabel);
 
@@ -371,10 +463,10 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
     auxEnvelopeLoop.setButtonText("LOOP");
     arpeggiatorEnabled.setButtonText("ARPEGGIATOR");
     arpeggiatorLatch.setButtonText("LATCH");
-    chorusEnabled.setButtonText("ENSEMBLE");
+    chorusEnabled.setButtonText("ENS");
     delayEnabled.setButtonText("ECHO");
-    delayPingPong.setButtonText("PING PONG");
-    reverbEnabled.setButtonText("REVERB");
+    delayPingPong.setButtonText("P-P");
+    reverbEnabled.setButtonText("VERB");
     patchActive.setButtonText("CONNECTED");
 
     for (auto* button : { &osc2LowFrequency, &osc2HardSync, &globalLfoSync, &auxEnvelopeLoop,
@@ -445,7 +537,9 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
     const auto configurePatchLabel = [this](juce::Label& label, const char* text)
     {
         label.setText(text, juce::dontSendNotification);
-        label.setFont(juce::FontOptions { 7.5f, juce::Font::bold });
+        label.setFont(designLookAndFeel.instrumentFont(
+            8.0f, DesignLookAndFeel::TextWeight::medium, 0.015f));
+        label.setMinimumHorizontalScale(0.86f);
         label.setColour(juce::Label::textColourId, nearBlack);
         addAndMakeVisible(label);
     };
@@ -457,7 +551,8 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
 
     patchStatusLabel.setText("Drag a socket, or click one then click a glowing partner.",
                              juce::dontSendNotification);
-    patchStatusLabel.setFont(juce::FontOptions { 8.5f, juce::Font::bold });
+    patchStatusLabel.setFont(designLookAndFeel.instrumentFont(
+        9.0f, DesignLookAndFeel::TextWeight::regular));
     patchStatusLabel.setColour(juce::Label::textColourId, nearBlack);
     patchStatusLabel.setJustificationType(juce::Justification::centredLeft);
     addAndMakeVisible(patchStatusLabel);
@@ -665,15 +760,18 @@ void PluginEditor::paint(juce::Graphics& graphics)
     graphics.setColour(cyanPanel);
     graphics.fillRect(header.withTop(header.getBottom() - 5));
 
-    auto identity = header.removeFromLeft(300).reduced(17, 6);
+    const auto compact = getWidth() <= 1320;
+    auto identity = header.removeFromLeft(compact ? 270 : 300).reduced(17, 6);
     graphics.setColour(ivory);
-    graphics.setFont(juce::FontOptions { 27.0f, juce::Font::bold });
+    graphics.setFont(designLookAndFeel.instrumentFont(
+        28.0f, DesignLookAndFeel::TextWeight::semiBold, -0.01f));
     graphics.drawText("GRAND P2",
                       identity.removeFromTop(35),
                       juce::Justification::centredLeft,
                       false);
     graphics.setColour(cyanPanel);
-    graphics.setFont(juce::FontOptions { 8.5f, juce::Font::bold });
+    graphics.setFont(designLookAndFeel.instrumentFont(
+        8.8f, DesignLookAndFeel::TextWeight::medium, 0.035f));
     graphics.drawText("SEMI-MODULAR ANALOG POLYSYNTH",
                       identity,
                       juce::Justification::centredLeft,
@@ -705,7 +803,7 @@ void PluginEditor::paint(juce::Graphics& graphics)
             graphics.setColour(nearBlack.withAlpha(0.72f));
             graphics.drawRoundedRectangle(patchCanvasBounds.toFloat(), 1.5f, 1.0f);
 
-            const auto dividerY = static_cast<float>(patchCanvasBounds.getY() + 61);
+            const auto dividerY = static_cast<float>(patchCanvasBounds.getY() + 55);
             graphics.setColour(nearBlack.withAlpha(0.18f));
             graphics.drawLine(static_cast<float>(patchCanvasBounds.getX() + 6),
                               dividerY,
@@ -713,13 +811,14 @@ void PluginEditor::paint(juce::Graphics& graphics)
                               dividerY,
                               1.0f);
 
-            graphics.setFont(juce::FontOptions { 7.5f, juce::Font::bold });
+            graphics.setFont(designLookAndFeel.instrumentFont(
+                8.0f, DesignLookAndFeel::TextWeight::medium, 0.015f));
             graphics.setColour(nearBlack.withAlpha(0.82f));
             graphics.drawText("SIGNAL SOURCES",
                               patchCanvasBounds.withHeight(14),
                               juce::Justification::centredLeft);
             graphics.drawText("MODULATION DESTINATIONS",
-                              patchCanvasBounds.withTop(patchCanvasBounds.getY() + 61).withHeight(14),
+                              patchCanvasBounds.withTop(patchCanvasBounds.getY() + 55).withHeight(14),
                               juce::Justification::centredLeft);
         }
     }
@@ -752,6 +851,24 @@ void PluginEditor::paint(juce::Graphics& graphics)
                                           juce::jmax(1.0f, meterWidth - 2.0f)),
                                       3.0f);
     }
+
+    if (luskiiStickerImage.isValid())
+    {
+        juce::Graphics::ScopedSaveState stickerState(graphics);
+        const auto centre = juce::Point<float> {
+            static_cast<float>(getWidth()) - static_cast<float>(frameX) * 0.49f,
+            static_cast<float>(content.getBottom() - 86)
+        };
+        const auto stickerBounds = juce::Rectangle<float> { 98.0f, 34.0f }.withCentre(centre);
+        graphics.setOpacity(0.96f);
+        graphics.addTransform(juce::AffineTransform::rotation(
+            -juce::MathConstants<float>::halfPi - juce::degreesToRadians(2.5f),
+            centre.x,
+            centre.y));
+        graphics.drawImage(luskiiStickerImage,
+                           stickerBounds,
+                           juce::RectanglePlacement::stretchToFit);
+    }
 }
 
 void PluginEditor::drawModule(juce::Graphics& graphics,
@@ -768,7 +885,7 @@ void PluginEditor::drawModule(juce::Graphics& graphics,
     if (titleText == "ANALOG EFFECTS")
     {
         auto effectsHeader = bounds.reduced(1);
-        effectsHeader.setHeight(26);
+        effectsHeader.setHeight(23);
         graphics.setColour(coralPanel);
         graphics.fillRect(effectsHeader);
     }
@@ -776,15 +893,16 @@ void PluginEditor::drawModule(juce::Graphics& graphics,
     graphics.drawRoundedRectangle(bounds.toFloat().reduced(0.5f), 1.8f, 1.25f);
     graphics.setColour(nearBlack.withAlpha(0.50f));
     graphics.drawLine(static_cast<float>(bounds.getX() + 6),
-                      static_cast<float>(bounds.getY() + 27),
+                      static_cast<float>(bounds.getY() + 24),
                       static_cast<float>(bounds.getRight() - 6),
-                      static_cast<float>(bounds.getY() + 27),
+                      static_cast<float>(bounds.getY() + 24),
                       1.0f);
 
     graphics.setColour(nearBlack);
-    graphics.setFont(juce::FontOptions { 9.0f, juce::Font::bold });
+    graphics.setFont(designLookAndFeel.instrumentFont(
+        9.8f, DesignLookAndFeel::TextWeight::semiBold, 0.035f));
     graphics.drawText(titleText,
-                      bounds.withTrimmedLeft(7).withTrimmedRight(7).withHeight(27),
+                      bounds.withTrimmedLeft(7).withTrimmedRight(7).withHeight(24),
                       juce::Justification::centred,
                       true);
 }
@@ -799,14 +917,14 @@ void PluginEditor::resized()
     auto content = getLocalBounds().reduced(frameX, frameY);
     auto header = content.removeFromTop(70);
     auto footer = content.removeFromBottom(20);
-    patchBayBounds = content.removeFromBottom(juce::jlimit(232, 276, getHeight() / 3 - 52));
+    patchBayBounds = content.removeFromBottom(juce::jlimit(214, 250, getHeight() / 3 - 58));
     content.removeFromBottom(10);
 
     const auto gap = juce::jlimit(4, 7, getWidth() / 220);
     const auto rowHeight = (content.getHeight() - gap) / 2;
     const std::array<std::array<float, 5>, 2> rowWeights {
-        std::array<float, 5> { 1.05f, 1.05f, 1.35f, 1.05f, 1.50f },
-        std::array<float, 5> { 1.10f, 1.10f, 1.05f, 1.40f, 0.95f }
+        std::array<float, 5> { 0.95f, 0.95f, 1.50f, 1.00f, 1.40f },
+        std::array<float, 5> { 1.05f, 1.05f, 1.00f, 1.85f, 0.95f }
     };
     for (int row = 0; row < 2; ++row)
     {
@@ -835,11 +953,12 @@ void PluginEditor::resized()
         }
     }
 
-    header.removeFromLeft(310);
-    auto headerLeft = header.removeFromLeft(220);
+    const auto compact = getWidth() <= 1320;
+    header.removeFromLeft(compact ? 280 : 310);
+    auto headerLeft = header.removeFromLeft(compact ? 190 : 220);
     subtitleLabel.setBounds(headerLeft.removeFromTop(28).withTrimmedLeft(4));
     presetTagLabel.setBounds(headerLeft.removeFromTop(20).withTrimmedLeft(4));
-    auto headerRight = header.removeFromRight(520);
+    auto headerRight = header.removeFromRight(juce::jmin(compact ? 500 : 520, header.getWidth()));
     auto presetRow = headerRight.removeFromTop(31);
     playMode.setBounds(presetRow.removeFromRight(104));
     presetRow.removeFromRight(7);
@@ -853,36 +972,38 @@ void PluginEditor::resized()
     versionLabel.setBounds(footer.withTrimmedLeft(90).withTrimmedRight(132));
 
     auto osc1Bounds = moduleBounds[0].reduced(8);
-    osc1Bounds.removeFromTop(29);
+    osc1Bounds.removeFromTop(25);
     osc1Waveform.setBounds(osc1Bounds.removeFromTop(25));
     osc1Bounds.removeFromTop(3);
     layoutModule(osc1Bounds, 0, 6, 3);
 
     auto osc2Bounds = moduleBounds[1].reduced(8);
-    osc2Bounds.removeFromTop(29);
-    auto osc2Top = osc2Bounds.removeFromTop(25);
-    osc2Waveform.setBounds(osc2Top.removeFromLeft(osc2Top.getWidth() / 2));
-    osc2Top.removeFromLeft(4);
-    osc2LowFrequency.setBounds(osc2Top.removeFromLeft(osc2Top.getWidth() / 2));
-    osc2HardSync.setBounds(osc2Top);
-    osc2Bounds.removeFromTop(3);
+    osc2Bounds.removeFromTop(25);
+    osc2Waveform.setBounds(osc2Bounds.removeFromTop(23));
+    osc2Bounds.removeFromTop(2);
+    auto osc2Toggles = osc2Bounds.removeFromTop(20);
+    const auto osc2ToggleWidth = (osc2Toggles.getWidth() - 4) / 2;
+    osc2LowFrequency.setBounds(osc2Toggles.removeFromLeft(osc2ToggleWidth));
+    osc2Toggles.removeFromLeft(4);
+    osc2HardSync.setBounds(osc2Toggles);
+    osc2Bounds.removeFromTop(2);
     layoutModule(osc2Bounds, 6, 6, 3);
 
     auto voiceBounds = moduleBounds[2].reduced(8);
-    voiceBounds.removeFromTop(29);
-    globalLfoSync.setBounds(voiceBounds.removeFromTop(23).removeFromLeft(112));
+    voiceBounds.removeFromTop(25);
+    globalLfoSync.setBounds(voiceBounds.removeFromTop(20).removeFromLeft(112));
     voiceBounds.removeFromTop(2);
-    layoutModule(voiceBounds, 12, 13, 4);
+    layoutModule(voiceBounds, 12, 13, 5);
 
     auto filterBounds = moduleBounds[3].reduced(8);
-    filterBounds.removeFromTop(29);
+    filterBounds.removeFromTop(25);
     filterRouting.setBounds(filterBounds.removeFromTop(25));
     filterBounds.removeFromTop(3);
     layoutModule(filterBounds, 37, 6, 3);
 
     auto effectsBounds = moduleBounds[4].reduced(8);
-    effectsBounds.removeFromTop(29);
-    auto effectsToggles = effectsBounds.removeFromTop(23);
+    effectsBounds.removeFromTop(25);
+    auto effectsToggles = effectsBounds.removeFromTop(20);
     const auto effectToggleWidth = effectsToggles.getWidth() / 4;
     chorusEnabled.setBounds(effectsToggles.removeFromLeft(effectToggleWidth));
     delayEnabled.setBounds(effectsToggles.removeFromLeft(effectToggleWidth));
@@ -891,20 +1012,20 @@ void PluginEditor::resized()
     effectsBounds.removeFromTop(2);
     layoutModule(effectsBounds, 25, 12, 4);
 
-    layoutModule(moduleBounds[5].reduced(8).withTrimmedTop(29), 43, 4, 4);
-    layoutModule(moduleBounds[6].reduced(8).withTrimmedTop(29), 47, 4, 4);
+    layoutModule(moduleBounds[5].reduced(8).withTrimmedTop(25), 43, 4, 4);
+    layoutModule(moduleBounds[6].reduced(8).withTrimmedTop(25), 47, 4, 4);
 
     auto auxBounds = moduleBounds[7].reduced(8);
-    auxBounds.removeFromTop(29);
-    auxEnvelopeLoop.setBounds(auxBounds.removeFromTop(23).removeFromLeft(78));
+    auxBounds.removeFromTop(25);
+    auxEnvelopeLoop.setBounds(auxBounds.removeFromTop(20).removeFromLeft(78));
     auxBounds.removeFromTop(2);
     layoutModule(auxBounds, 51, 4, 4);
 
-    layoutModule(moduleBounds[8].reduced(8).withTrimmedTop(29), 55, 10, 3);
+    layoutModule(moduleBounds[8].reduced(8).withTrimmedTop(25), 55, 10, 5);
 
     auto arpBounds = moduleBounds[9].reduced(8);
-    arpBounds.removeFromTop(29);
-    auto arpToggles = arpBounds.removeFromTop(23);
+    arpBounds.removeFromTop(25);
+    auto arpToggles = arpBounds.removeFromTop(20);
     arpeggiatorEnabled.setBounds(arpToggles.removeFromLeft(arpToggles.getWidth() * 2 / 3));
     arpeggiatorLatch.setBounds(arpToggles);
     arpBounds.removeFromTop(3);
@@ -926,12 +1047,12 @@ void PluginEditor::resized()
 void PluginEditor::layoutPatchBay(juce::Rectangle<int> bounds)
 {
     auto inner = bounds.reduced(10);
-    auto header = inner.removeFromTop(27);
+    auto header = inner.removeFromTop(26);
     patchBayLabel.setBounds(header.removeFromLeft(170));
     cableDisplayButton.setBounds(header.removeFromRight(92).reduced(0, 2));
     header.removeFromRight(7);
     patchStatusLabel.setBounds(header);
-    inner.removeFromTop(7);
+    inner.removeFromTop(5);
 
     auto slots = inner.removeFromLeft(142);
     slots.removeFromTop(4);
@@ -955,25 +1076,25 @@ void PluginEditor::layoutPatchBay(juce::Rectangle<int> bounds)
     layoutPatchJacks(patchCanvasBounds);
 
     const auto labelWidth = 74;
-    auto sourceRow = inspector.removeFromTop(29);
+    auto sourceRow = inspector.removeFromTop(27);
     patchSourceLabel.setBounds(sourceRow.removeFromLeft(labelWidth));
     patchSource.setBounds(sourceRow);
-    inspector.removeFromTop(4);
-    auto destinationRow = inspector.removeFromTop(29);
+    inspector.removeFromTop(3);
+    auto destinationRow = inspector.removeFromTop(27);
     patchDestinationLabel.setBounds(destinationRow.removeFromLeft(labelWidth));
     patchDestination.setBounds(destinationRow);
-    inspector.removeFromTop(4);
-    auto modeRow = inspector.removeFromTop(27);
+    inspector.removeFromTop(3);
+    auto modeRow = inspector.removeFromTop(25);
     patchModeLabel.setBounds(modeRow.removeFromLeft(labelWidth));
     patchMode.setBounds(modeRow.removeFromLeft(145));
     modeRow.removeFromLeft(6);
     patchActive.setBounds(modeRow);
-    inspector.removeFromTop(4);
-    auto amountRow = inspector.removeFromTop(30);
+    inspector.removeFromTop(3);
+    auto amountRow = inspector.removeFromTop(27);
     patchAmountLabel.setBounds(amountRow.removeFromLeft(labelWidth));
     patchAmount.setBounds(amountRow);
-    inspector.removeFromTop(7);
-    auto actionRow = inspector.removeFromTop(28);
+    inspector.removeFromTop(5);
+    auto actionRow = inspector.removeFromTop(26);
     const auto actionWidth = (actionRow.getWidth() - 8) / 3;
     patchUndoButton.setBounds(actionRow.removeFromLeft(actionWidth));
     actionRow.removeFromLeft(4);
@@ -991,7 +1112,7 @@ void PluginEditor::layoutPatchJacks(juce::Rectangle<int> canvasBounds)
         (descriptor.direction == PatchPortDirection::source ? sources : destinations).push_back(&descriptor);
 
     const auto sourceY = canvasBounds.getY() + 13;
-    const auto sourceHeight = 43;
+    const auto sourceHeight = 39;
     const auto sourceCellWidth = canvasBounds.getWidth() / static_cast<int>(sources.size());
     for (size_t index = 0; index < sources.size(); ++index)
     {
@@ -1017,9 +1138,9 @@ void PluginEditor::layoutPatchJacks(juce::Rectangle<int> canvasBounds)
         const auto id = destinations[index]->id;
         const auto bounds = juce::Rectangle<int> {
             canvasBounds.getX() + column * destinationCellWidth,
-            canvasBounds.getY() + 72 + row * 54,
+            canvasBounds.getY() + 62 + row * 47,
             destinationCellWidth,
-            43
+            39
         };
         patchJacks[static_cast<size_t>(id)]->setBounds(bounds);
         const auto centre = patchJacks[static_cast<size_t>(id)]->socketCentre()
@@ -1050,10 +1171,11 @@ void PluginEditor::layoutModule(juce::Rectangle<int> bounds,
         auto cell = juce::Rectangle<int> { bounds.getX() + column * cellWidth,
                                            bounds.getY() + row * cellHeight,
                                            cellWidth,
-                                           cellHeight };
+                                           cellHeight }
+                        .reduced(2, 1);
         auto& control = *controls[static_cast<size_t>(firstControl + controlIndex)];
-        control.label.setBounds(cell.removeFromTop(13));
-        control.slider.setBounds(cell.reduced(1));
+        control.label.setBounds(cell.removeFromTop(12));
+        control.slider.setBounds(cell);
     }
 }
 
@@ -1063,29 +1185,56 @@ void PluginEditor::addRotaryControl(const char* parameterId,
 {
     auto control = std::make_unique<RotaryControl>();
     control->label.setText(label, juce::dontSendNotification);
-    control->label.setFont(juce::FontOptions { 7.6f, juce::Font::bold });
+    control->label.setFont(designLookAndFeel.instrumentFont(
+        8.4f, DesignLookAndFeel::TextWeight::medium, 0.01f));
+    control->label.setMinimumHorizontalScale(0.82f);
     control->label.setColour(juce::Label::textColourId, nearBlack);
     control->label.setJustificationType(juce::Justification::centred);
     control->label.setInterceptsMouseClicks(false, false);
 
     const juce::String parameterName(parameterId);
+    const juce::String displayName(label);
+    const juce::String valueSuffix(suffix);
+    control->slider.setName(displayName);
     if (parameterName.containsIgnoreCase("attack")
         || parameterName.containsIgnoreCase("decay")
         || parameterName.containsIgnoreCase("sustain")
         || parameterName.containsIgnoreCase("release"))
     {
         control->slider.setSliderStyle(juce::Slider::LinearVertical);
-        control->slider.setName(label);
     }
     else
     {
         control->slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
     }
-    control->slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 58, 13);
+
+    auto decimalPlaces = 3;
+    if (displayName.containsIgnoreCase("octave")
+        || displayName.containsIgnoreCase("semitone"))
+        decimalPlaces = 0;
+    else if (valueSuffix.containsIgnoreCase("db")
+             || valueSuffix.containsIgnoreCase("ct"))
+        decimalPlaces = 1;
+    else if (valueSuffix.containsIgnoreCase("hz"))
+        decimalPlaces = displayName.containsIgnoreCase("pass") ? 0 : 2;
+    else if (valueSuffix.containsIgnoreCase(" s"))
+        decimalPlaces = 3;
+
+    control->slider.setNumDecimalPlacesToDisplay(decimalPlaces);
+    control->slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 50, 12);
     control->slider.setTextValueSuffix(suffix);
     control->slider.setTooltip(juce::String(label) + " — drag vertically; double-click to reset.");
     control->attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
         processor.getParameters(), parameterId, control->slider);
+    control->slider.textFromValueFunction = [decimalPlaces](double value)
+    {
+        return juce::String(value, decimalPlaces);
+    };
+    control->slider.valueFromTextFunction = [](const juce::String& text)
+    {
+        return text.getDoubleValue();
+    };
+    control->slider.updateText();
     addAndMakeVisible(control->label);
     addAndMakeVisible(control->slider);
     controls.push_back(std::move(control));
@@ -1677,6 +1826,12 @@ void PluginEditor::timerCallback()
 
     patchUndoButton.setEnabled(processor.canUndoPatchEdit());
     patchRedoButton.setEnabled(processor.canRedoPatchEdit());
+    if (armedPatchPort.has_value() || draggedPatchPort.has_value())
+    {
+        for (auto& jack : patchJacks)
+            if (jack != nullptr)
+                jack->repaint();
+    }
     repaint(0, getHeight() - 55, getWidth(), 35);
 }
 } // namespace gp2

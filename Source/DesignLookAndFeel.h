@@ -7,8 +7,20 @@ namespace gp2
 class DesignLookAndFeel final : public juce::LookAndFeel_V4
 {
 public:
+    enum class TextWeight
+    {
+        regular,
+        medium,
+        semiBold,
+        bold
+    };
+
     DesignLookAndFeel();
     ~DesignLookAndFeel() override = default;
+
+    juce::Font instrumentFont(float height,
+                              TextWeight weight = TextWeight::regular,
+                              float tracking = 0.0f) const;
 
     void drawRotarySlider(juce::Graphics& graphics,
                           int x,
@@ -93,6 +105,11 @@ public:
     juce::Font getLabelFont(juce::Label& label) override;
 
 private:
+    juce::Typeface::Ptr instrumentSansRegular;
+    juce::Typeface::Ptr instrumentSansMedium;
+    juce::Typeface::Ptr instrumentSansSemiBold;
+    juce::Typeface::Ptr instrumentSansBold;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DesignLookAndFeel)
 };
 } // namespace gp2

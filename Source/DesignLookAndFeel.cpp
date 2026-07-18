@@ -1,5 +1,7 @@
 #include "DesignLookAndFeel.h"
 
+#include "BinaryData.h"
+
 #include <cmath>
 
 namespace gp2
@@ -109,6 +111,19 @@ void drawFocusOutline(juce::Graphics& graphics, juce::Rectangle<float> bounds)
 
 DesignLookAndFeel::DesignLookAndFeel()
 {
+    instrumentSansRegular = juce::Typeface::createSystemTypefaceFor(
+        BinaryData::instrument_sans_regular_ttf,
+        BinaryData::instrument_sans_regular_ttfSize);
+    instrumentSansMedium = juce::Typeface::createSystemTypefaceFor(
+        BinaryData::instrument_sans_medium_ttf,
+        BinaryData::instrument_sans_medium_ttfSize);
+    instrumentSansSemiBold = juce::Typeface::createSystemTypefaceFor(
+        BinaryData::instrument_sans_semibold_ttf,
+        BinaryData::instrument_sans_semibold_ttfSize);
+    instrumentSansBold = juce::Typeface::createSystemTypefaceFor(
+        BinaryData::instrument_sans_bold_ttf,
+        BinaryData::instrument_sans_bold_ttfSize);
+
     setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
     setColour(juce::Label::textColourId, ink);
     setColour(juce::Label::outlineColourId, juce::Colours::transparentBlack);
@@ -153,6 +168,31 @@ DesignLookAndFeel::DesignLookAndFeel()
     setColour(juce::TooltipWindow::outlineColourId, ink);
 }
 
+juce::Font DesignLookAndFeel::instrumentFont(float height,
+                                              TextWeight weight,
+                                              float tracking) const
+{
+    const auto* selected = &instrumentSansRegular;
+    switch (weight)
+    {
+        case TextWeight::regular: selected = &instrumentSansRegular; break;
+        case TextWeight::medium: selected = &instrumentSansMedium; break;
+        case TextWeight::semiBold: selected = &instrumentSansSemiBold; break;
+        case TextWeight::bold: selected = &instrumentSansBold; break;
+    }
+
+    if (*selected != nullptr)
+        return juce::Font { juce::FontOptions { *selected }
+                                .withHeight(height)
+                                .withKerningFactor(tracking) };
+
+    const auto fallbackStyle = weight == TextWeight::semiBold || weight == TextWeight::bold
+                                   ? juce::Font::bold
+                                   : juce::Font::plain;
+    return juce::Font { juce::FontOptions { height, fallbackStyle }
+                            .withKerningFactor(tracking) };
+}
+
 void DesignLookAndFeel::drawRotarySlider(juce::Graphics& graphics,
                                          int x,
                                          int y,
@@ -171,8 +211,8 @@ void DesignLookAndFeel::drawRotarySlider(juce::Graphics& graphics,
                                                   static_cast<float>(y),
                                                   static_cast<float>(width),
                                                   static_cast<float>(height) }
-                            .reduced(4.0f);
-    const auto diameter = juce::jmax(13.0f, juce::jmin(bounds.getWidth(), bounds.getHeight()) - 16.0f);
+                            .reduced(2.0f);
+    const auto diameter = juce::jmax(18.0f, juce::jmin(bounds.getWidth(), bounds.getHeight()) - 10.0f);
     const auto radius = diameter * 0.5f;
     const auto centre = bounds.getCentre();
     const auto currentAngle = angleFor(sliderPosition, rotaryStartAngle, rotaryEndAngle);
@@ -187,8 +227,8 @@ void DesignLookAndFeel::drawRotarySlider(juce::Graphics& graphics,
         const auto amount = static_cast<float>(tick) / static_cast<float>(tickCount - 1);
         const auto angle = angleFor(amount, rotaryStartAngle, rotaryEndAngle);
         const auto major = tick == 0 || tick == tickCount - 1 || tick == tickCount / 2;
-        const auto inner = radius + 3.5f;
-        const auto outer = inner + (major ? 5.0f : 3.2f);
+        const auto inner = radius + 2.0f;
+        const auto outer = inner + (major ? 4.3f : 2.8f);
         graphics.setColour(ink.withAlpha(major ? 0.92f : 0.62f));
         graphics.drawLine({ polarPoint(centre, inner, angle), polarPoint(centre, outer, angle) },
                           major ? 1.35f : 0.9f);
@@ -196,7 +236,7 @@ void DesignLookAndFeel::drawRotarySlider(juce::Graphics& graphics,
 
     if (hovered || focused)
     {
-        const auto focusBounds = juce::Rectangle<float> { diameter + 9.0f, diameter + 9.0f }
+        const auto focusBounds = juce::Rectangle<float> { diameter + 7.0f, diameter + 7.0f }
                                      .withCentre(centre);
         graphics.setColour(cyan.withAlpha(focused ? 0.90f : 0.55f));
         graphics.drawEllipse(focusBounds, focused ? 1.6f : 1.0f);
@@ -382,6 +422,8 @@ int DesignLookAndFeel::getSliderThumbRadius(juce::Slider& slider)
 juce::Label* DesignLookAndFeel::createSliderTextBox(juce::Slider& slider)
 {
     auto* label = juce::LookAndFeel_V4::createSliderTextBox(slider);
+    label->setFont(instrumentFont(9.0f, TextWeight::regular));
+    label->setMinimumHorizontalScale(0.82f);
     label->setColour(juce::Label::textColourId, ink);
     label->setColour(juce::Label::backgroundColourId, paperBright);
     label->setColour(juce::Label::outlineColourId, ink.withAlpha(0.62f));
@@ -435,20 +477,20 @@ void DesignLookAndFeel::drawButtonText(juce::Graphics& graphics,
 {
     juce::ignoreUnused(highlighted);
     auto font = getTextButtonFont(button, button.getHeight());
-    font.setExtraKerningFactor(0.075f);
     graphics.setFont(font);
     graphics.setColour(ink.withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.42f));
     auto bounds = button.getLocalBounds().reduced(7, 1);
     if (down)
         bounds.translate(0, 1);
-    graphics.drawFittedText(button.getButtonText(), bounds, juce::Justification::centred, 1, 0.68f);
+    graphics.drawFittedText(button.getButtonText(), bounds, juce::Justification::centred, 1, 0.82f);
 }
 
 juce::Font DesignLookAndFeel::getTextButtonFont(juce::TextButton& button, int buttonHeight)
 {
     juce::ignoreUnused(button);
-    return juce::FontOptions { juce::jlimit(9.0f, 12.0f, static_cast<float>(buttonHeight) * 0.46f),
-                               juce::Font::bold };
+    return instrumentFont(juce::jlimit(9.0f, 11.5f, static_cast<float>(buttonHeight) * 0.42f),
+                          TextWeight::medium,
+                          0.01f);
 }
 
 void DesignLookAndFeel::drawToggleButton(juce::Graphics& graphics,
@@ -461,10 +503,10 @@ void DesignLookAndFeel::drawToggleButton(juce::Graphics& graphics,
         graphics.setOpacity(0.40f);
 
     const auto height = static_cast<float>(button.getHeight());
-    const auto switchHeight = juce::jlimit(12.0f, 16.0f, height - 5.0f);
-    const auto switchWidth = switchHeight * 1.62f;
+    const auto switchHeight = juce::jlimit(10.5f, 14.0f, height - 7.0f);
+    const auto switchWidth = switchHeight * 1.55f;
     const auto switchBounds = juce::Rectangle<float> { switchWidth, switchHeight }
-                                  .withCentre({ 3.0f + switchWidth * 0.5f, height * 0.5f });
+                                  .withCentre({ 2.0f + switchWidth * 0.5f, height * 0.5f });
     drawTickBox(graphics,
                 button,
                 switchBounds.getX(),
@@ -476,17 +518,17 @@ void DesignLookAndFeel::drawToggleButton(juce::Graphics& graphics,
                 highlighted,
                 down);
 
-    auto font = juce::Font { juce::FontOptions { juce::jlimit(8.5f, 11.0f, height * 0.47f),
-                                                  juce::Font::bold } };
-    font.setExtraKerningFactor(0.055f);
+    auto font = instrumentFont(juce::jlimit(8.0f, 10.5f, height * 0.44f),
+                               TextWeight::medium,
+                               0.005f);
     graphics.setFont(font);
     graphics.setColour(ink.withAlpha(highlighted ? 1.0f : 0.88f));
     graphics.drawFittedText(button.getButtonText(),
-                            button.getLocalBounds().withTrimmedLeft(juce::roundToInt(switchWidth) + 9)
+                            button.getLocalBounds().withTrimmedLeft(juce::roundToInt(switchWidth) + 6)
                                                    .withTrimmedRight(2),
                             juce::Justification::centredLeft,
                             1,
-                            0.68f);
+                            0.80f);
 
     if (button.hasKeyboardFocus(true))
         drawFocusOutline(graphics, button.getLocalBounds().toFloat().reduced(0.5f));
@@ -570,8 +612,9 @@ void DesignLookAndFeel::drawComboBox(juce::Graphics& graphics,
 
 juce::Font DesignLookAndFeel::getComboBoxFont(juce::ComboBox& box)
 {
-    return juce::FontOptions { juce::jlimit(9.5f, 12.0f, static_cast<float>(box.getHeight()) * 0.44f),
-                               juce::Font::bold };
+    return instrumentFont(juce::jlimit(9.5f, 12.0f, static_cast<float>(box.getHeight()) * 0.42f),
+                          TextWeight::medium,
+                          0.005f);
 }
 
 void DesignLookAndFeel::positionComboBoxText(juce::ComboBox& box, juce::Label& label)
@@ -680,10 +723,10 @@ void DesignLookAndFeel::drawPopupMenuSectionHeader(juce::Graphics& graphics,
                                                    const juce::String& sectionName)
 {
     const auto bounds = area.reduced(10, 1);
-    auto font = juce::Font { juce::FontOptions { juce::jlimit(9.0f, 11.0f,
-                                                              static_cast<float>(area.getHeight()) * 0.42f),
-                                                  juce::Font::bold } };
-    font.setExtraKerningFactor(0.10f);
+    auto font = instrumentFont(juce::jlimit(9.0f, 11.0f,
+                                            static_cast<float>(area.getHeight()) * 0.42f),
+                               TextWeight::semiBold,
+                               0.035f);
     graphics.setFont(font);
     graphics.setColour(ink);
     graphics.drawFittedText(sectionName.toUpperCase(), bounds, juce::Justification::centredLeft, 1, 0.75f);
@@ -695,7 +738,7 @@ void DesignLookAndFeel::drawPopupMenuSectionHeader(juce::Graphics& graphics,
 
 juce::Font DesignLookAndFeel::getPopupMenuFont()
 {
-    return juce::FontOptions { 11.5f, juce::Font::plain };
+    return instrumentFont(11.5f, TextWeight::regular);
 }
 
 void DesignLookAndFeel::drawLabel(juce::Graphics& graphics, juce::Label& label)
@@ -719,24 +762,35 @@ void DesignLookAndFeel::drawLabel(juce::Graphics& graphics, juce::Label& label)
     {
         auto font = getLabelFont(label);
         if (sliderTextBox)
-            font.setHeight(juce::jlimit(8.0f, 10.5f, static_cast<float>(label.getHeight()) * 0.55f));
+            font.setHeight(juce::jlimit(8.0f, 9.8f, static_cast<float>(label.getHeight()) * 0.62f));
         graphics.setFont(font);
         const auto colour = comboText || sliderTextBox ? ink : label.findColour(juce::Label::textColourId);
         graphics.setColour(colour.withMultipliedAlpha(label.isEnabled() ? 1.0f : 0.42f));
         const auto textArea = getLabelBorderSize(label).subtractedFrom(label.getLocalBounds());
+        const auto lines = textArea.getHeight() < juce::roundToInt(font.getHeight() * 2.0f)
+                               ? 1
+                               : juce::jmax(1, static_cast<int>(std::floor(
+                                     static_cast<float>(textArea.getHeight()) / font.getHeight())));
         graphics.drawFittedText(label.getText(),
                                 textArea,
                                 label.getJustificationType(),
-                                juce::jmax(1, juce::roundToInt(static_cast<float>(textArea.getHeight()) / font.getHeight())),
-                                label.getMinimumHorizontalScale());
+                                lines,
+                                juce::jmax(0.82f, label.getMinimumHorizontalScale()));
     }
 }
 
 juce::Font DesignLookAndFeel::getLabelFont(juce::Label& label)
 {
     auto font = label.getFont();
-    font.setHeight(juce::jlimit(8.5f, 12.5f, font.getHeight()));
-    font.setExtraKerningFactor(font.isBold() ? 0.070f : 0.025f);
-    return font;
+    const auto height = juce::jlimit(8.0f, 13.0f, font.getHeight());
+    if (font.getTypefaceName().containsIgnoreCase("Instrument Sans"))
+    {
+        font.setHeight(height);
+        return font;
+    }
+
+    return instrumentFont(height,
+                          font.isBold() ? TextWeight::semiBold : TextWeight::regular,
+                          font.isBold() ? 0.02f : 0.0f);
 }
 } // namespace gp2

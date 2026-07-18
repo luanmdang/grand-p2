@@ -1,6 +1,7 @@
 #include "ParameterIds.h"
 #include "PatchPort.h"
 #include "PerformanceTools.h"
+#include "DesignLookAndFeel.h"
 #include "PluginProcessor.h"
 
 #include <array>
@@ -1800,6 +1801,12 @@ void testPerformanceMidiEdgeCases()
 
 void testEditorConstruction()
 {
+    gp2::DesignLookAndFeel lookAndFeel;
+    const auto interfaceFont = lookAndFeel.instrumentFont(
+        10.0f, gp2::DesignLookAndFeel::TextWeight::medium);
+    require(interfaceFont.getTypefaceName().containsIgnoreCase("Instrument Sans"),
+            "Embedded Instrument Sans typeface did not load");
+
     gp2::PluginProcessor processor;
     std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorAndMakeActive());
     require(editor != nullptr, "Editor construction returned null");

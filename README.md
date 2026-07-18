@@ -1,6 +1,6 @@
 # GRAND P2
 
-GRAND P2 by LUSKII is a polyphonic semi-modular analog-modelled synthesizer in active development. The current `0.14.0` build adds a dedicated, cable-first patch panel, a complete audible effects surface, 34 factory presets, and a light technical-manual interface with illustrated analog controls and restrained cyan, green, yellow, and coral signal sections built from original generated artwork. The former step-sequencer UI has been removed; legacy sequence state remains readable so older sessions still open safely. Release signing and host-lab validation remain intentionally credentialed release steps.
+GRAND P2 by LUSKII is a polyphonic semi-modular analog-modelled synthesizer in active development. The current `0.14.0` build adds a dedicated, cable-first patch panel, a complete audible effects surface, 34 factory presets, and a light technical-manual interface with illustrated analog controls, embedded Instrument Sans typography, original LUSKII side branding, and restrained cyan, green, yellow, and coral signal sections. The former step-sequencer UI has been removed; legacy sequence state remains readable so older sessions still open safely. Release signing and host-lab validation remain intentionally credentialed release steps.
 
 ## Requirements
 

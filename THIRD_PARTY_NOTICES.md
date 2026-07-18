@@ -6,6 +6,12 @@ GRAND P2 uses JUCE 8.0.13, pinned at commit `7c9d3783b127263d72bb65fe0a7e2dc8a02
 
 JUCE is dual licensed. This project is intended to use the JUCE Starter commercial license while it remains eligible. Before external distribution, confirm current eligibility and license terms at <https://juce.com/legal/juce-8-licence/>.
 
+## Instrument Sans
+
+GRAND P2 embeds Instrument Sans Regular, Medium, SemiBold, and Bold. Instrument Sans was designed by Rodrigo Fuenzalida with direction from Jordan Egstad and is distributed under the SIL Open Font License, Version 1.1.
+
+The bundled license is available at `Source/Assets/Fonts/OFL-InstrumentSans.txt`. Upstream source: <https://github.com/Instrument/instrument-sans>.
+
 ## pluginval 1.0.4
 
 CI downloads pluginval 1.0.4 only for validation. It is not bundled with GRAND P2.

@@ -80,6 +80,7 @@ private:
     DesignLookAndFeel designLookAndFeel;
     juce::TooltipWindow tooltipWindow { this, 650 };
     juce::Image chassisImage;
+    juce::Image luskiiStickerImage;
 
     juce::Label subtitleLabel;
     juce::Label midiStatusLabel;

@@ -43,7 +43,12 @@ juce_add_plugin(GrandProphet2
 
 juce_add_binary_data(GrandProphet2Assets
     SOURCES
-        Source/Assets/manual_chassis.png)
+        Source/Assets/manual_chassis.png
+        Source/Assets/luskii_sticker.png
+        Source/Assets/Fonts/instrument_sans_regular.ttf
+        Source/Assets/Fonts/instrument_sans_medium.ttf
+        Source/Assets/Fonts/instrument_sans_semibold.ttf
+        Source/Assets/Fonts/instrument_sans_bold.ttf)
 
 target_sources(GrandProphet2
     PRIVATE
