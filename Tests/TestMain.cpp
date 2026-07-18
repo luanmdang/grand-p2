@@ -1,4 +1,5 @@
 #include "ParameterIds.h"
+#include "PatchPort.h"
 #include "PluginProcessor.h"
 
 #include <array>
@@ -111,6 +112,53 @@ void testParameterLayout()
             "Play mode parameter is missing");
 }
 
+void testPatchPortContract()
+{
+    const auto ports = gp2::getPatchPortDescriptors();
+    require(ports.size() == 15, "Patch-port inventory changed unexpectedly");
+
+    for (size_t index = 0; index < ports.size(); ++index)
+    {
+        require(gp2::findPatchPort(ports[index].id) == &ports[index],
+                "Patch port cannot be found by stable enum ID");
+        require(gp2::findPatchPort(ports[index].stableId) == &ports[index],
+                "Patch port cannot be found by stable text ID");
+
+        for (size_t otherIndex = index + 1; otherIndex < ports.size(); ++otherIndex)
+            require(ports[index].stableId != ports[otherIndex].stableId,
+                    "Patch-port text IDs must be unique");
+    }
+
+    require(gp2::validatePatchConnection(gp2::PatchPortId::modWheel,
+                                         gp2::PatchPortId::filterCutoff)
+                == gp2::PatchConnectionValidity::valid,
+            "Global control must broadcast to a supported per-voice destination");
+    require(gp2::validatePatchConnection(gp2::PatchPortId::oscillator2Audio,
+                                         gp2::PatchPortId::oscillator1Pitch)
+                == gp2::PatchConnectionValidity::valid,
+            "Selected audio-rate route is not valid");
+    require(gp2::validatePatchConnection(gp2::PatchPortId::noteGate,
+                                         gp2::PatchPortId::oscillator2SyncGate)
+                == gp2::PatchConnectionValidity::valid,
+            "Per-voice gate route is not valid");
+    require(gp2::findPatchPort(gp2::PatchPortId::amplifierLevel)->inputMode
+                == gp2::PatchInputMode::replaceNormal,
+            "Normalled amplifier input contract changed");
+
+    require(gp2::validatePatchConnection(gp2::PatchPortId::noteGate,
+                                         gp2::PatchPortId::filterCutoff)
+                == gp2::PatchConnectionValidity::domainMismatch,
+            "Gate must not connect to a control destination");
+    require(gp2::validatePatchConnection(gp2::PatchPortId::filterEnvelope,
+                                         gp2::PatchPortId::voicePan)
+                == gp2::PatchConnectionValidity::unsupportedRoute,
+            "Unlisted compatible-domain route must remain unavailable");
+    require(gp2::validatePatchConnection(gp2::PatchPortId::filterCutoff,
+                                         gp2::PatchPortId::oscillator1Pitch)
+                == gp2::PatchConnectionValidity::wrongDirection,
+            "Destination must not be used as a patch source");
+}
+
 void testStateRoundTripAndRejection()
 {
     gp2::PluginProcessor source;
@@ -118,6 +166,19 @@ void testStateRoundTripAndRejection()
     sourceParameter->setValueNotifyingHost(sourceParameter->convertTo0to1(-6.0f));
     setParameter(source, gp2::parameter::voicePlayMode, 3.0f);
     setParameter(source, gp2::parameter::voiceGlideSeconds, 0.42f);
+    const gp2::PatchSlot validPatch { true,
+                                      gp2::PatchPortId::modWheel,
+                                      gp2::PatchPortId::filterCutoff,
+                                      -0.75f,
+                                      gp2::PatchConnectionMode::additive };
+    require(source.setPatchSlot(4, validPatch), "Valid patch slot was rejected");
+
+    const gp2::PatchSlot invalidPatch { true,
+                                        gp2::PatchPortId::noteGate,
+                                        gp2::PatchPortId::filterCutoff,
+                                        0.25f,
+                                        gp2::PatchConnectionMode::additive };
+    require(! source.setPatchSlot(5, invalidPatch), "Invalid patch slot was accepted");
 
     juce::MemoryBlock state;
     source.getStateInformation(state);
@@ -136,6 +197,13 @@ void testStateRoundTripAndRejection()
                      - 0.42f)
                 < 0.002f,
             "State did not restore glide time");
+    const auto restoredPatches = restored.getPatchSlots();
+    require(restoredPatches[4].active && restoredPatches[4].source == validPatch.source
+                && restoredPatches[4].destination == validPatch.destination
+                && std::abs(restoredPatches[4].amount - validPatch.amount) < 0.001f
+                && restoredPatches[4].mode == validPatch.mode,
+            "State did not restore patch slot");
+    require(! restoredPatches[5].active, "Rejected patch slot changed patch state");
 
     auto* restoredParameter = restored.getParameters().getParameter(gp2::parameter::outputGainDb);
     restoredParameter->setValueNotifyingHost(restoredParameter->convertTo0to1(-24.0f));
@@ -162,6 +230,26 @@ void testStateRoundTripAndRejection()
                                          gp2::parameter::outputGainDb)->load(),
                                      beforeInvalidState),
             "Future state altered parameters");
+
+    auto malformedState = juce::ValueTree::readFromData(state.getData(), state.getSize());
+    auto malformedSlots = malformedState.getChildWithName(gp2::parameter::patchSlots);
+    malformedSlots.getChild(4).setProperty("source", "source.invalid", nullptr);
+    juce::MemoryBlock malformedData;
+    juce::MemoryOutputStream malformedStream(malformedData, false);
+    malformedState.writeToStream(malformedStream);
+    restored.setStateInformation(malformedData.getData(), static_cast<int>(malformedData.getSize()));
+    require(restored.getPatchSlots()[4].source == validPatch.source,
+            "Malformed patch state altered the current patch slots");
+
+    auto legacyState = juce::ValueTree::readFromData(state.getData(), state.getSize());
+    legacyState.setProperty(gp2::parameter::schemaVersion, 1, nullptr);
+    legacyState.removeChild(legacyState.getChildWithName(gp2::parameter::patchSlots), nullptr);
+    juce::MemoryBlock legacyData;
+    juce::MemoryOutputStream legacyStream(legacyData, false);
+    legacyState.writeToStream(legacyStream);
+    restored.setStateInformation(legacyData.getData(), static_cast<int>(legacyData.getSize()));
+    require(! restored.getPatchSlots()[4].active,
+            "Schema 1 state did not migrate to empty patch slots");
 }
 
 void testAudioRendering()
@@ -513,8 +601,9 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     using Test = std::pair<const char*, void (*)()>;
-    const std::array<Test, 9> tests {
+    const std::array<Test, 10> tests {
         Test { "Parameter layout", &testParameterLayout },
+        Test { "Patch-port contract", &testPatchPortContract },
         Test { "State round trip", &testStateRoundTripAndRejection },
         Test { "Audio rendering", &testAudioRendering },
         Test { "Dry voice controls", &testDryVoiceControls },

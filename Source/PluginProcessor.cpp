@@ -150,7 +150,13 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = parameters.copyState();
     state.setProperty(parameter::schemaVersion, parameter::currentStateSchemaVersion, nullptr);
-    state.setProperty(parameter::pluginVersion, "0.5.0", nullptr);
+    state.setProperty(parameter::pluginVersion, "0.6.0", nullptr);
+    const auto existingPatchSlots = state.getChildWithName(parameter::patchSlots);
+
+    if (existingPatchSlots.isValid())
+        state.removeChild(existingPatchSlots, nullptr);
+
+    state.addChild(patchSlots.createState(), -1, nullptr);
 
     juce::MemoryOutputStream stream(destData, false);
     state.writeToStream(stream);
@@ -181,12 +187,28 @@ void PluginProcessor::setStateInformation(const void* data, int sizeInBytes)
     if (schemaVersion < 1 || schemaVersion > parameter::currentStateSchemaVersion)
         return;
 
+    PatchSlotBank restoredPatchSlots;
+
+    if (schemaVersion >= 2 && ! restoredPatchSlots.restore(state.getChildWithName(parameter::patchSlots)))
+        return;
+
     parameters.replaceState(state);
+    patchSlots = restoredPatchSlots;
 }
 
 std::uint32_t PluginProcessor::getMidiActivityGeneration() const noexcept
 {
     return midiActivityGeneration.load(std::memory_order_relaxed);
+}
+
+std::span<const PatchSlot, PatchSlotBank::maximumSlots> PluginProcessor::getPatchSlots() const noexcept
+{
+    return patchSlots.getSlots();
+}
+
+bool PluginProcessor::setPatchSlot(int index, const PatchSlot& slot) noexcept
+{
+    return patchSlots.setSlot(index, slot);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParameterLayout()

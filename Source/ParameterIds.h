@@ -9,6 +9,7 @@ namespace gp2::parameter
 inline constexpr auto stateRoot = "GrandProphet2State";
 inline constexpr auto schemaVersion = "schemaVersion";
 inline constexpr auto pluginVersion = "pluginVersion";
+inline constexpr auto patchSlots = "patchSlots";
 
 inline constexpr auto outputGainDb = "master.outputGainDb";
 
@@ -52,7 +53,7 @@ inline constexpr auto voiceDriftCents = "voice.driftCents";
 inline constexpr auto voicePlayMode = "voice.playMode";
 inline constexpr auto voiceGlideSeconds = "voice.glideSeconds";
 
-inline constexpr int currentStateSchemaVersion = 1;
+inline constexpr int currentStateSchemaVersion = 2;
 inline constexpr int outputGainVersionHint = 1;
 
 inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()

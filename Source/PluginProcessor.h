@@ -2,6 +2,7 @@
 
 #include "DiagnosticSynth.h"
 #include "ParameterIds.h"
+#include "PatchSlots.h"
 
 #include <atomic>
 
@@ -37,12 +38,15 @@ public:
 
     juce::AudioProcessorValueTreeState& getParameters() { return parameters; }
     std::uint32_t getMidiActivityGeneration() const noexcept;
+    std::span<const PatchSlot, PatchSlotBank::maximumSlots> getPatchSlots() const noexcept;
+    bool setPatchSlot(int index, const PatchSlot& slot) noexcept;
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     DryVoiceSettings getDryVoiceSettings() const;
 
     juce::AudioProcessorValueTreeState parameters;
+    PatchSlotBank patchSlots;
     PolyphonicSynth synth;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outputGain;
     std::atomic<std::uint32_t> midiActivityGeneration { 0 };

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(GrandProphet2 VERSION 0.5.0 LANGUAGES CXX)
+project(GrandProphet2 VERSION 0.6.0 LANGUAGES CXX)
 
 option(GP2_COPY_PLUGIN_AFTER_BUILD "Copy plug-in bundles to system plug-in folders" OFF)
 
@@ -18,6 +18,8 @@ endif()
 
 set(GP2_COMMON_SOURCES
     Source/DiagnosticSynth.cpp
+    Source/PatchPort.cpp
+    Source/PatchSlots.cpp
     Source/PluginProcessor.cpp)
 
 juce_add_plugin(GrandProphet2
