@@ -5,10 +5,10 @@
 ## Document Control
 
 - Last updated: 2026-07-17
-- Document version: 1.9.0
-- Project phase: M4 complete voice and modulation
+- Document version: 1.9.1
+- Project phase: M4 in progress - voice and modulation
 - Current milestone: M4 - Complete Voice And Modulation
-- Current task: M4.5 - Route LFOs through patch engine
+- Current task: M4.5 - Add auxiliary loopable AD envelope
 - Maintainers: LUSKII and contributing agents
 
 ## How To Use This Document
@@ -742,7 +742,7 @@ Exit condition: signed installers pass the supported-host matrix and the release
 - Status: Accepted
 - Decision: Each voice owns a note-reset sine LFO with direct rate, pitch-depth, and filter-depth controls. Pitch depth is bipolar in semitones; filter depth is bipolar in octaves.
 - Reason: Per-voice LFO phase produces naturally independent modulation in polyphony while remaining deterministic and allocation-free.
-- Consequence: The LFO is currently controlled directly through host parameters and the existing editor. Patch-source exposure and the global synchronized LFO follow in M4.4/M4.5.
+- Consequence: The LFO is currently controlled directly through host parameters and the existing editor. The global synchronized LFO is complete; patch-source exposure is reserved for the M4.7 patch-port finalization.
 
 ### D-024 - M4 Global LFO Transport Sync
 
@@ -780,7 +780,7 @@ The user explicitly directed work through M2 before the remaining M0 FL Studio m
 
 M3 is complete in the `0.9.0` build: `PatchPort` owns stable endpoint IDs, domains, rates, normalled-input modes, and explicit route allowlists. `PatchSlotBank` provides 16 strictly validated, schema-3 serialized slots with schema-1/2 migration, whole-graph validation, host-automatable cable depths, undoable structural edits, and a basic patch-bay editor. The runtime supports normalled, global, per-voice, selected audio-rate modulation, and bounded dedicated feedback. M4.1-M4.4 add the dual-filter architecture plus direct per-voice and global transport-synchronised LFOs.
 
-Next bounded task: **M4.5 - LFO patch routing.** Extend the explicit patch contract with LFO sources and selected destinations, preserving the audio-thread-safe slot runtime model.
+Next bounded task: **M4.5 - auxiliary loopable AD envelope.** Add bounded attack and decay controls, a loop mode, direct voice integration, editor controls, and finite-output behavior tests. Reserve explicit patch ports for M4.7.
 
 ## Session Handoff
 
@@ -813,7 +813,7 @@ Next bounded task: **M4.5 - LFO patch routing.** Extend the explicit patch contr
 
 1. Read this document and inspect the workspace for changes made after its Last updated date.
 2. Confirm the Current Focus still matches completed work.
-3. Begin M4.5 by adding selected LFO source routes through the patch engine. Then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
+3. Begin M4.5 by adding the auxiliary loopable AD envelope. Then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
 4. Keep the task within its stated exit condition.
 5. Update this handoff, relevant decisions, task states, and Last updated before ending the session.
 
@@ -846,3 +846,4 @@ Next bounded task: **M4.5 - LFO patch routing.** Extend the explicit patch contr
 | 1.7.0 | 2026-07-17 | Completed M3.10 patch-bay matrix editor and M3 exit condition |
 | 1.8.0 | 2026-07-17 | Completed M4.1 high-pass filter, M4.2 routing modes, and M4.3 per-voice LFO |
 | 1.9.0 | 2026-07-17 | Completed M4.4 global LFO with host transport synchronization |
+| 1.9.1 | 2026-07-17 | Aligned the M4 handoff with the approved milestone sequence; M4.5 is the auxiliary loopable AD envelope |
