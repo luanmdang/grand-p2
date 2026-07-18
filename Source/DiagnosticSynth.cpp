@@ -228,7 +228,14 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
                                  + oscillator2Sample * oscillator2Gain + subSample * subGain
                                  + nextNoise() * noiseGain;
         const auto drivenSample = std::tanh(mixedSample * drive) * driveNormaliser;
-        const auto envelopeOctaves = settings.filterEnvelopeAmount * filterEnvelope.getNextSample() * 5.0f;
+        auto filterEnvelopeAmount = settings.filterEnvelopeAmount
+                                    + settings.filterEnvelopeCutoffAdditiveAmount;
+
+        if (std::isfinite(settings.filterEnvelopeCutoffReplaceAmount))
+            filterEnvelopeAmount = settings.filterEnvelopeCutoffAdditiveAmount
+                                   + settings.filterEnvelopeCutoffReplaceAmount;
+
+        const auto envelopeOctaves = filterEnvelopeAmount * filterEnvelope.getNextSample() * 5.0f;
         const auto cutoff = juce::jlimit(20.0f,
                                          static_cast<float>(getSampleRate() * 0.45),
                                          settings.filterCutoffHz

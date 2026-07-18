@@ -2,6 +2,7 @@
 
 #include "ParameterIds.h"
 
+#include <bit>
 #include <cmath>
 
 namespace gp2
@@ -51,6 +52,23 @@ bool isInputModeCompatible(const PatchSlot& slot) noexcept
         return destination->inputMode != PatchInputMode::replaceNormal;
 
     return destination->inputMode != PatchInputMode::additiveOnly;
+}
+
+std::uint64_t packSnapshot(PatchRouteSnapshot snapshot) noexcept
+{
+    const auto additive = std::bit_cast<std::uint32_t>(snapshot.filterEnvelopeCutoffAdditiveAmount);
+    const auto replacement = std::bit_cast<std::uint32_t>(snapshot.filterEnvelopeCutoffReplaceAmount);
+    return static_cast<std::uint64_t>(additive) | (static_cast<std::uint64_t>(replacement) << 32u);
+}
+
+PatchRouteSnapshot unpackSnapshot(std::uint64_t packedSnapshot) noexcept
+{
+    PatchRouteSnapshot snapshot;
+    snapshot.filterEnvelopeCutoffAdditiveAmount = std::bit_cast<float>(
+        static_cast<std::uint32_t>(packedSnapshot));
+    snapshot.filterEnvelopeCutoffReplaceAmount = std::bit_cast<float>(
+        static_cast<std::uint32_t>(packedSnapshot >> 32u));
+    return snapshot;
 }
 } // namespace
 
@@ -157,5 +175,47 @@ bool PatchSlotBank::isValid(const PatchSlot& slot) noexcept
 
     return validatePatchConnection(slot.source, slot.destination) == PatchConnectionValidity::valid
         && isInputModeCompatible(slot);
+}
+
+PatchRouteSnapshot compilePatchRouteSnapshot(
+    std::span<const PatchSlot, PatchSlotBank::maximumSlots> slots) noexcept
+{
+    PatchRouteSnapshot snapshot;
+
+    for (const auto& slot : slots)
+    {
+        if (! slot.active || slot.source != PatchPortId::filterEnvelope
+            || slot.destination != PatchPortId::filterCutoff)
+            continue;
+
+        if (slot.mode == PatchConnectionMode::additive)
+            snapshot.filterEnvelopeCutoffAdditiveAmount += slot.amount;
+        else
+        {
+            if (! std::isfinite(snapshot.filterEnvelopeCutoffReplaceAmount))
+                snapshot.filterEnvelopeCutoffReplaceAmount = 0.0f;
+
+            snapshot.filterEnvelopeCutoffReplaceAmount += slot.amount;
+        }
+    }
+
+    return snapshot;
+}
+
+AtomicPatchRouteSnapshot::AtomicPatchRouteSnapshot() noexcept
+{
+    static_assert(std::atomic<std::uint64_t>::is_always_lock_free,
+                  "Patch route snapshot must be lock-free on supported targets");
+    publish({});
+}
+
+void AtomicPatchRouteSnapshot::publish(PatchRouteSnapshot snapshot) noexcept
+{
+    packedSnapshot.store(packSnapshot(snapshot), std::memory_order_release);
+}
+
+PatchRouteSnapshot AtomicPatchRouteSnapshot::load() const noexcept
+{
+    return unpackSnapshot(packedSnapshot.load(std::memory_order_acquire));
 }
 } // namespace gp2

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(GrandProphet2 VERSION 0.6.0 LANGUAGES CXX)
+project(GrandProphet2 VERSION 0.7.0 LANGUAGES CXX)
 
 option(GP2_COPY_PLUGIN_AFTER_BUILD "Copy plug-in bundles to system plug-in folders" OFF)
 

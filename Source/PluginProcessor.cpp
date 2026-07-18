@@ -44,6 +44,7 @@ PluginProcessor::PluginProcessor()
     voiceDriftCents = raw(parameter::voiceDriftCents);
     voicePlayMode = raw(parameter::voicePlayMode);
     voiceGlideSeconds = raw(parameter::voiceGlideSeconds);
+    publishPatchRouteSnapshot();
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int)
@@ -150,7 +151,7 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = parameters.copyState();
     state.setProperty(parameter::schemaVersion, parameter::currentStateSchemaVersion, nullptr);
-    state.setProperty(parameter::pluginVersion, "0.6.0", nullptr);
+    state.setProperty(parameter::pluginVersion, "0.7.0", nullptr);
     const auto existingPatchSlots = state.getChildWithName(parameter::patchSlots);
 
     if (existingPatchSlots.isValid())
@@ -194,6 +195,7 @@ void PluginProcessor::setStateInformation(const void* data, int sizeInBytes)
 
     parameters.replaceState(state);
     patchSlots = restoredPatchSlots;
+    publishPatchRouteSnapshot();
 }
 
 std::uint32_t PluginProcessor::getMidiActivityGeneration() const noexcept
@@ -208,7 +210,16 @@ std::span<const PatchSlot, PatchSlotBank::maximumSlots> PluginProcessor::getPatc
 
 bool PluginProcessor::setPatchSlot(int index, const PatchSlot& slot) noexcept
 {
-    return patchSlots.setSlot(index, slot);
+    if (! patchSlots.setSlot(index, slot))
+        return false;
+
+    publishPatchRouteSnapshot();
+    return true;
+}
+
+void PluginProcessor::publishPatchRouteSnapshot() noexcept
+{
+    patchRouteSnapshot.publish(compilePatchRouteSnapshot(patchSlots.getSlots()));
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParameterLayout()
@@ -245,6 +256,9 @@ DryVoiceSettings PluginProcessor::getDryVoiceSettings() const
     settings.filterCutoffHz = filterCutoffHz->load();
     settings.filterResonance = filterResonance->load();
     settings.filterEnvelopeAmount = filterEnvelopeAmount->load();
+    const auto patchSnapshot = patchRouteSnapshot.load();
+    settings.filterEnvelopeCutoffAdditiveAmount = patchSnapshot.filterEnvelopeCutoffAdditiveAmount;
+    settings.filterEnvelopeCutoffReplaceAmount = patchSnapshot.filterEnvelopeCutoffReplaceAmount;
     settings.filterKeyTracking = filterKeyTracking->load();
     settings.filterEnvelope = { filterAttackSeconds->load(),
                                 filterDecaySeconds->load(),

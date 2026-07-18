@@ -1,6 +1,6 @@
 # Grand Prophet 2
 
-Grand Prophet 2 by LUSKII is a polyphonic semi-modular analog-modelled synthesizer in active development. The current `0.6.0` build adds a validated 16-slot patch-state foundation, including stable port identities, add/replace-normal intent, recall, and legacy-state migration. Audio routing, effects, presets, and the production UI are still in development.
+Grand Prophet 2 by LUSKII is a polyphonic semi-modular analog-modelled synthesizer in active development. The current `0.7.0` build adds the first audible normalled patch route: Filter Envelope to Filter Cutoff can add to or replace the built-in envelope path. Audio routing beyond this bounded path, effects, presets, and the production UI are still in development.
 
 ## Requirements
 

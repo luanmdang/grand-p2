@@ -5,10 +5,10 @@
 ## Document Control
 
 - Last updated: 2026-07-17
-- Document version: 0.9.0
+- Document version: 1.0.0
 - Project phase: M3 patch-engine design
 - Current milestone: M3 - Patch Engine
-- Current task: M3.3 - Implement normalled add/replace behavior
+- Current task: M3.4 - Implement global-to-voice control routing
 - Maintainers: LUSKII and contributing agents
 
 ## How To Use This Document
@@ -496,7 +496,7 @@ Exit condition: 16 patch slots safely support recalled per-voice and global modu
 
 - [x] M3.1 Finalize port identifiers, domains, and compatibility rules
 - [x] M3.2 Implement serialized fixed patch slots
-- [ ] M3.3 Implement normalled add/replace behavior
+- [x] M3.3 Implement normalled add/replace behavior
 - [ ] M3.4 Implement global-to-voice control routing
 - [ ] M3.5 Implement per-voice control routing
 - [ ] M3.6 Implement selected audio-rate routes
@@ -662,7 +662,15 @@ Exit condition: signed installers pass the supported-host matrix and the release
 - Status: Accepted
 - Decision: The plug-in owns 16 fixed patch slots outside the parameter layout. Each slot stores active state, stable textual source/destination IDs, bipolar amount, and additive/replace-normal mode; only contract-valid slots can be set or restored.
 - Reason: This makes cables recallable now while avoiding a premature 80-plus-parameter automation surface before the host/UI behavior is defined.
-- Consequence: State schema 2 contains exactly 16 slot records. Schema 1 sessions migrate to empty slots. Malformed schema 2 slot state rejects the entire state load without modifying the current processor state. Patch-slot mutations are currently message/state-thread operations; M3.3 must introduce the audio-thread-safe routing snapshot before any DSP consumes them.
+- Consequence: State schema 2 contains exactly 16 slot records. Schema 1 sessions migrate to empty slots. Malformed schema 2 slot state rejects the entire state load without modifying the current processor state. Patch-slot mutations remain message/state-thread operations; M3.3 introduced the separate audio-thread-safe routing snapshot that DSP consumes.
+
+### D-014 - M3 Normalled Route Runtime
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: M3.3 compiles active slots into a lock-free, packed runtime snapshot. Its first audible route is Filter Envelope to Filter Cutoff: additive slots sum with the existing filter-envelope amount; replace-normal slots suppress that normalled amount while still allowing additive slots to sum.
+- Reason: This proves the cable model changes sound without exposing `ValueTree` or heap-backed graph state to the audio callback.
+- Consequence: The audio thread performs one atomic snapshot read per block and receives plain voice settings. The snapshot is intentionally narrow and must be generalized in M3.4/M3.5 before more routes are activated.
 
 ### D-006 - Product Name
 
@@ -690,9 +698,9 @@ These questions are recorded but should be answered only when their milestone ne
 
 The user explicitly directed work through M2 before the remaining M0 FL Studio manual check and M1 listening evidence. Keep both checks open and run them against the current build.
 
-M3.1 and M3.2 are complete: `PatchPort` owns stable endpoint IDs, domains, rates, normalled-input modes, and explicit route allowlists. `PatchSlotBank` provides 16 strictly validated, schema-2 serialized slots with schema-1 migration.
+M3.1 through M3.3 are complete: `PatchPort` owns stable endpoint IDs, domains, rates, normalled-input modes, and explicit route allowlists. `PatchSlotBank` provides 16 strictly validated, schema-2 serialized slots with schema-1 migration. A packed runtime snapshot now drives the Filter Envelope-to-Filter Cutoff normalled add/replace route.
 
-Next bounded task: **M3.3 - normalled add/replace behavior.** Prepare a real-time-safe patch snapshot and apply one selected control route while preserving the slot-state contract.
+Next bounded task: **M3.4 - global-to-voice control routing.** Expand the snapshot to a global performance source, beginning with Mod Wheel to Filter Cutoff, while retaining the M3.3 normalled semantics.
 
 ## Session Handoff
 
@@ -712,12 +720,13 @@ Next bounded task: **M3.3 - normalled add/replace behavior.** Prepare a real-tim
 - Completed M2: `GrandProphet2Stress` defines a 10-second six-voice 96 kHz/64-sample stress contract. On the Apple M4 Pro baseline, universal Release with LTO renders at `13.67x` real time with finite output; the fixed-size voice and performance state has no explicit render-loop allocation.
 - Completed M3.1: Added the production `PatchPort` registry with 15 initial stable endpoints, typed signal domains/rates/directions, normalled input modes, and an explicit allowlist covering current performance, oscillator, envelope, filter, amplifier, pan, and hard-sync routes. The test suite validates IDs, uniqueness, normalled behavior, global-to-voice broadcast, audio-rate eligibility, gate paths, unsupported routes, and direction rejection.
 - Completed M3.2: Added 16 fixed `PatchSlot` records to schema 2 state, with textual port identities, bipolar amount, add/replace-normal mode, strict state validation, and schema 1 migration to empty slots. This is intentionally not yet read by DSP.
+- Completed M3.3: Added a lock-free packed patch-route snapshot. Filter Envelope-to-Filter Cutoff now renders as an additive or replace-normal cable, with no audio-thread access to serialized state and focused audible behavior tests.
 
 ### Resume Instructions
 
 1. Read this document and inspect the workspace for changes made after its Last updated date.
 2. Confirm the Current Focus still matches completed work.
-3. Begin M3.3 by preparing an audio-thread-safe patch snapshot and applying normalled add/replace behavior to a bounded control route. Do not add cable UI or broad routing yet; then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
+3. Begin M3.4 by extending the runtime snapshot to Mod Wheel-to-Filter Cutoff global-to-voice control. Retain the current normalled behavior, do not add cable UI or audio-rate routing yet, then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
 4. Keep the task within its stated exit condition.
 5. Update this handoff, relevant decisions, task states, and Last updated before ending the session.
 
@@ -740,3 +749,4 @@ Next bounded task: **M3.3 - normalled add/replace behavior.** Prepare a real-tim
 | 0.7.0 | 2026-07-17 | Completed M2 stress contract, baseline measurement, and cross-platform benchmark build coverage |
 | 0.8.0 | 2026-07-17 | Completed M3.1 stable patch-port registry, explicit compatibility policy, normalled-input contract, and tests |
 | 0.9.0 | 2026-07-17 | Completed M3.2 fixed serialized patch slots, schema 2 migration, validation, and state tests |
+| 1.0.0 | 2026-07-17 | Completed M3.3 lock-free runtime snapshot and audible normalled Filter Envelope-to-Filter Cutoff route |

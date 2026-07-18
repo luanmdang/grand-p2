@@ -159,6 +159,59 @@ void testPatchPortContract()
             "Destination must not be used as a patch source");
 }
 
+void testPatchNormalledFilterRoute()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+    const auto renderFilter = [](float normalledEnvelopeAmount, const gp2::PatchSlot& patch)
+    {
+        gp2::PluginProcessor processor;
+        processor.prepareToPlay(sampleRate, blockSize);
+        setParameter(processor, gp2::parameter::outputGainDb, 0.0f);
+        setParameter(processor, gp2::parameter::osc1Waveform, 1.0f);
+        setParameter(processor, gp2::parameter::osc1LevelDb, -3.0f);
+        setParameter(processor, gp2::parameter::filterCutoffHz, 180.0f);
+        setParameter(processor, gp2::parameter::filterResonance, 0.0f);
+        setParameter(processor, gp2::parameter::filterKeyTracking, 0.0f);
+        setParameter(processor, gp2::parameter::filterEnvelopeAmount, normalledEnvelopeAmount);
+        setParameter(processor, gp2::parameter::filterAttackSeconds, 0.001f);
+        setParameter(processor, gp2::parameter::filterDecaySeconds, 0.001f);
+        setParameter(processor, gp2::parameter::filterSustain, 1.0f);
+        setParameter(processor, gp2::parameter::ampAttackSeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampDecaySeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampSustain, 1.0f);
+        require(processor.setPatchSlot(0, patch), "Patch route was rejected");
+
+        juce::MidiBuffer noteOn;
+        noteOn.addEvent(juce::MidiMessage::noteOn(1, 81, 1.0f), 0);
+        std::vector<float> samples;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.16), noteOn, &samples);
+        return getRms(samples);
+    };
+
+    const gp2::PatchSlot inactivePatch {};
+    const gp2::PatchSlot additivePatch { true,
+                                         gp2::PatchPortId::filterEnvelope,
+                                         gp2::PatchPortId::filterCutoff,
+                                         1.0f,
+                                         gp2::PatchConnectionMode::additive };
+    const gp2::PatchSlot replacePatch { true,
+                                        gp2::PatchPortId::filterEnvelope,
+                                        gp2::PatchPortId::filterCutoff,
+                                        0.0f,
+                                        gp2::PatchConnectionMode::replaceNormal };
+
+    const auto unpatchedLow = renderFilter(0.0f, inactivePatch);
+    const auto additiveHigh = renderFilter(0.0f, additivePatch);
+    const auto normalledHigh = renderFilter(1.0f, inactivePatch);
+    const auto replacedLow = renderFilter(1.0f, replacePatch);
+
+    require(additiveHigh > unpatchedLow * 1.3f,
+            "Additive filter-envelope patch did not extend the normalled route");
+    require(normalledHigh > replacedLow * 1.3f,
+            "Replace patch did not suppress the normalled filter-envelope route");
+}
+
 void testStateRoundTripAndRejection()
 {
     gp2::PluginProcessor source;
@@ -601,9 +654,10 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     using Test = std::pair<const char*, void (*)()>;
-    const std::array<Test, 10> tests {
+    const std::array<Test, 11> tests {
         Test { "Parameter layout", &testParameterLayout },
         Test { "Patch-port contract", &testPatchPortContract },
+        Test { "Patch normalled filter route", &testPatchNormalledFilterRoute },
         Test { "State round trip", &testStateRoundTripAndRejection },
         Test { "Audio rendering", &testAudioRendering },
         Test { "Dry voice controls", &testDryVoiceControls },

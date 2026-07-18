@@ -4,6 +4,7 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include <array>
+#include <limits>
 #include <memory>
 
 namespace gp2
@@ -49,6 +50,8 @@ struct DryVoiceSettings
     float filterCutoffHz = 6500.0f;
     float filterResonance = 0.05f;
     float filterEnvelopeAmount = 0.35f;
+    float filterEnvelopeCutoffAdditiveAmount = 0.0f;
+    float filterEnvelopeCutoffReplaceAmount = std::numeric_limits<float>::quiet_NaN();
     float filterKeyTracking = 0.5f;
     juce::ADSR::Parameters filterEnvelope { 0.02f, 0.18f, 0.0f, 0.25f };
     juce::ADSR::Parameters ampEnvelope { 0.01f, 0.12f, 0.8f, 0.3f };

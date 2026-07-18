@@ -47,6 +47,7 @@ private:
 
     juce::AudioProcessorValueTreeState parameters;
     PatchSlotBank patchSlots;
+    AtomicPatchRouteSnapshot patchRouteSnapshot;
     PolyphonicSynth synth;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outputGain;
     std::atomic<std::uint32_t> midiActivityGeneration { 0 };
@@ -86,6 +87,8 @@ private:
     std::atomic<float>* voiceDriftCents = nullptr;
     std::atomic<float>* voicePlayMode = nullptr;
     std::atomic<float>* voiceGlideSeconds = nullptr;
+
+    void publishPatchRouteSnapshot() noexcept;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

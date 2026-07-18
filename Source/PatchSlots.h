@@ -5,6 +5,8 @@
 #include <juce_data_structures/juce_data_structures.h>
 
 #include <array>
+#include <atomic>
+#include <limits>
 #include <span>
 
 namespace gp2
@@ -38,5 +40,26 @@ public:
 
 private:
     std::array<PatchSlot, maximumSlots> slots {};
+};
+
+struct PatchRouteSnapshot
+{
+    float filterEnvelopeCutoffAdditiveAmount = 0.0f;
+    float filterEnvelopeCutoffReplaceAmount = std::numeric_limits<float>::quiet_NaN();
+};
+
+PatchRouteSnapshot compilePatchRouteSnapshot(
+    std::span<const PatchSlot, PatchSlotBank::maximumSlots> slots) noexcept;
+
+class AtomicPatchRouteSnapshot
+{
+public:
+    AtomicPatchRouteSnapshot() noexcept;
+
+    void publish(PatchRouteSnapshot snapshot) noexcept;
+    PatchRouteSnapshot load() const noexcept;
+
+private:
+    std::atomic<std::uint64_t> packedSnapshot {};
 };
 } // namespace gp2
