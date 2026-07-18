@@ -2,6 +2,7 @@
 
 #include "DesignLookAndFeel.h"
 #include "PluginProcessor.h"
+#include "UiMotion.h"
 
 #include <array>
 #include <cstdint>
@@ -32,9 +33,27 @@ private:
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
     };
 
+    struct CableReleaseTrace
+    {
+        juce::Path path;
+        juce::Colour colour;
+        float thickness = 0.0f;
+        float life = 0.0f;
+    };
+
+    struct ComponentMotionState
+    {
+        juce::Component* component = nullptr;
+        float hover = 0.0f;
+        float press = 0.0f;
+        float activation = 0.0f;
+        bool lastToggleState = false;
+    };
+
     static constexpr auto patchPortCount = static_cast<size_t>(PatchPortId::count);
 
     void addRotaryControl(const char* parameterId, const char* label, const char* suffix = "");
+    void updatePresetTag(int programIndex);
     void layoutModule(juce::Rectangle<int> bounds,
                       int firstControl,
                       int controlCount,
@@ -66,6 +85,11 @@ private:
                                              float expansion = 7.0f) const;
     std::optional<int> findCableAt(juce::Point<float> editorPosition) const;
     juce::Path getCablePath(int slotIndex) const;
+    juce::Path getCableRenderPath(int slotIndex) const;
+    juce::Path getCablePath(const PatchSlot& slot,
+                            int slotIndex,
+                            float weaveOffset,
+                            float sagOffset) const;
     juce::Path getDragCablePath() const;
     void paintPatchCables(juce::Graphics& graphics) const;
     bool isPatchJackConnected(PatchPortId port) const;
@@ -73,6 +97,12 @@ private:
     bool isValidPatchTarget(PatchPortId port) const;
     static juce::String shortPatchPortName(PatchPortId port);
     static juce::Colour patchDomainColour(PatchSignalDomain domain);
+    void setMotionLevel(ui_motion::Level level, bool persist);
+    void refreshMotionButton();
+    void registerMotionComponent(juce::Component& component);
+    void updateComponentMotion(float deltaSeconds);
+    void capturePatchTransitions();
+    bool hasActiveCable() const noexcept;
     std::uint64_t calculatePatchSignature() const noexcept;
     void timerCallback() override;
 
@@ -121,6 +151,7 @@ private:
     juce::TextButton patchUnplugButton { "UNPLUG" };
     juce::TextButton favouritePresetButton { "FAVOURITE" };
     juce::TextButton cableDisplayButton { "VIEW: ALL" };
+    juce::TextButton motionButton { "MOTION: FULL" };
     std::array<juce::TextButton, PatchSlotBank::maximumSlots> patchSlotButtons;
 
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> osc1WaveformAttachment;
@@ -151,10 +182,22 @@ private:
     std::uint32_t lastMidiActivityGeneration = 0;
     std::uint64_t lastPatchSignature = 0;
     float midiActivity = 0.0f;
+    float displayedOutputPeak = 0.0f;
+    float heldOutputPeak = 0.0f;
+    float peakHoldSeconds = 0.0f;
+    double animationSeconds = 0.0;
+    double lastAnimationTimeMs = 0.0;
+    ui_motion::Level motionLevel = ui_motion::Level::full;
     int selectedPatchSlot = 0;
     bool synchronisingPatchEditor = false;
     bool presetIsFavourite = false;
     int cableDisplayMode = 0;
+    bool hasPatchVisualSnapshot = false;
+    std::array<PatchSlot, PatchSlotBank::maximumSlots> lastVisualPatchSlots {};
+    std::array<float, PatchSlotBank::maximumSlots> cableSettleLife {};
+    std::array<float, patchPortCount> socketBloomLife {};
+    std::array<CableReleaseTrace, PatchSlotBank::maximumSlots> cableReleaseTraces {};
+    std::vector<ComponentMotionState> componentMotionStates;
     std::optional<PatchPortId> armedPatchPort;
     std::optional<PatchPortId> draggedPatchPort;
     std::optional<PatchPortId> hoveredPatchPort;

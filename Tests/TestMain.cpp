@@ -3,12 +3,14 @@
 #include "PerformanceTools.h"
 #include "DesignLookAndFeel.h"
 #include "PluginProcessor.h"
+#include "UiMotion.h"
 
 #include <array>
 #include <cstddef>
 #include <cmath>
 #include <iostream>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -1226,15 +1228,46 @@ void testEffectUserPath()
 void testFactoryPresets()
 {
     gp2::PluginProcessor processor;
+    const auto value = [&processor](const char* id)
+    {
+        const auto* raw = processor.getParameters().getRawParameterValue(id);
+        require(raw != nullptr, "Factory preset parameter is missing");
+        return raw->load();
+    };
+    const auto requireValue = [&value](const char* id,
+                                       float expected,
+                                       float tolerance = 0.001f)
+    {
+        require(std::abs(value(id) - expected) <= tolerance,
+                "Expanded factory preset recipe changed");
+    };
+
     require(processor.getFactoryPresetName(0) == "Init"
                 && processor.getFactoryPresetName(3) == "Pulse Study"
                 && processor.getFactoryPresetName(4) == "Velvet Crown"
                 && processor.getFactoryPresetName(33) == "Electric Suede"
-                && processor.getFactoryPresetName(34).isEmpty(),
+                && processor.getFactoryPresetName(34) == "Gravel Bloom"
+                && processor.getFactoryPresetName(
+                       gp2::PluginProcessor::factoryPresetCount - 1) == "Quiet Engine"
+                && processor.getFactoryPresetName(
+                       gp2::PluginProcessor::factoryPresetCount).isEmpty(),
             "Factory preset catalogue is invalid");
+    require(processor.getFactoryPresetCategory(-1).isEmpty()
+                && processor.getFactoryPresetCategory(
+                       gp2::PluginProcessor::factoryPresetCount).isEmpty(),
+            "Invalid factory preset category was exposed");
+    require(processor.getFactoryPresetCategory(34) == "Bass"
+                && processor.getFactoryPresetCategory(42) == "Lead"
+                && processor.getFactoryPresetCategory(50) == "Pad"
+                && processor.getFactoryPresetCategory(60) == "Keys"
+                && processor.getFactoryPresetCategory(67) == "Pluck"
+                && processor.getFactoryPresetCategory(73) == "Motion"
+                && processor.getFactoryPresetCategory(79) == "Texture",
+            "Expanded factory preset category boundaries changed");
     require(processor.getNumPrograms() == gp2::PluginProcessor::factoryPresetCount,
             "Factory presets are not exposed as host programs");
-    require(! processor.applyFactoryPreset(-1) && ! processor.applyFactoryPreset(34),
+    require(! processor.applyFactoryPreset(-1)
+                && ! processor.applyFactoryPreset(gp2::PluginProcessor::factoryPresetCount),
             "Invalid factory preset index was accepted");
     require(processor.applyFactoryPreset(2), "Factory preset was not applied");
     require(processor.getParameters().getRawParameterValue(gp2::parameter::delayEnabled)->load() > 0.5f
@@ -1253,14 +1286,156 @@ void testFactoryPresets()
             "Host program selection did not apply the factory preset");
     require(processor.applyFactoryPreset(14) && processor.getPatchSlot(0).active,
             "Patched factory preset did not restore its cable configuration");
+
+    require(processor.applyFactoryPreset(34), "Gravel Bloom was not applied");
+    requireValue(gp2::parameter::osc1Waveform, 1.0f);
+    requireValue(gp2::parameter::osc2Waveform, 2.0f);
+    requireValue(gp2::parameter::osc1Octave, -1.0f);
+    requireValue(gp2::parameter::osc2Octave, -1.0f);
+    requireValue(gp2::parameter::filterCutoffHz, 420.0f, 0.1f);
+    requireValue(gp2::parameter::drive, 2.65f);
+    requireValue(gp2::parameter::outputDrive, 2.20f);
+    require(processor.getPatchSlot(0).source == gp2::PatchPortId::modWheel
+                && processor.getPatchSlot(0).destination == gp2::PatchPortId::filterCutoff,
+            "Gravel Bloom patch recipe changed");
+
+    require(processor.applyFactoryPreset(42), "Luskii Business was not applied");
+    requireValue(gp2::parameter::osc2HardSync, 1.0f);
+    requireValue(gp2::parameter::voicePlayMode, 2.0f);
+    requireValue(gp2::parameter::voiceLfoRateHz, 5.20f);
+    requireValue(gp2::parameter::delayEnabled, 1.0f);
+    requireValue(gp2::parameter::delayTimeSeconds, 0.11f);
+    requireValue(gp2::parameter::delayPingPong, 0.0f);
+
+    require(processor.applyFactoryPreset(50), "Cloud Archive was not applied");
+    requireValue(gp2::parameter::filterRouting, 2.0f);
+    requireValue(gp2::parameter::voicePanSpread, 1.0f);
+    requireValue(gp2::parameter::ampAttackSeconds, 0.65f);
+    requireValue(gp2::parameter::ampReleaseSeconds, 4.0f);
+    requireValue(gp2::parameter::chorusEnabled, 1.0f);
+    requireValue(gp2::parameter::reverbEnabled, 1.0f);
+    require(processor.getPatchSlot(0).source == gp2::PatchPortId::globalLfo
+                && processor.getPatchSlot(0).destination == gp2::PatchPortId::filterCutoff,
+            "Cloud Archive patch recipe changed");
+
+    require(processor.applyFactoryPreset(77), "Bent Calendar was not applied");
+    requireValue(gp2::parameter::filterEnvelopeAmount, -0.38f);
+    requireValue(gp2::parameter::auxEnvelopeLoop, 1.0f);
+    requireValue(gp2::parameter::auxEnvelopeAttackSeconds, 1.40f);
+    requireValue(gp2::parameter::delayPingPong, 0.0f);
+    require(processor.getPatchSlot(0).source == gp2::PatchPortId::auxiliaryEnvelope
+                && processor.getPatchSlot(0).destination == gp2::PatchPortId::highPassCutoff,
+            "Bent Calendar patch recipe changed");
+
+    require(processor.applyFactoryPreset(83), "Quiet Engine was not applied");
+    requireValue(gp2::parameter::osc2LowFrequency, 1.0f);
+    requireValue(gp2::parameter::osc2LowFrequencyRateHz, 0.22f);
+    requireValue(gp2::parameter::osc2LevelDb, -60.0f);
+    requireValue(gp2::parameter::globalLfoSync, 1.0f);
+    requireValue(gp2::parameter::ampAttackSeconds, 1.40f);
+    require(processor.getPatchSlot(0).source == gp2::PatchPortId::globalLfo
+                && processor.getPatchSlot(0).destination == gp2::PatchPortId::outputDrive,
+            "Quiet Engine patch recipe changed");
+
     auto patchedPresetCount = 0;
-    for (int index = 4; index < gp2::PluginProcessor::factoryPresetCount; ++index)
+    auto luskiiPresetCount = 0;
+    std::set<std::string> names;
+    std::set<std::string> categories;
+    std::set<std::vector<int>> fingerprints;
+    std::vector<std::vector<int>> orderedFingerprints;
+    for (int index = 0; index < gp2::PluginProcessor::factoryPresetCount; ++index)
     {
         require(processor.applyFactoryPreset(index), "Expanded factory preset was not applied");
-        if (processor.getPatchSlot(0).active)
+        const auto name = processor.getFactoryPresetName(index);
+        const auto category = processor.getFactoryPresetCategory(index);
+        require(name.isNotEmpty() && category.isNotEmpty(),
+                "Factory preset metadata is incomplete");
+        names.insert(name.toLowerCase().toStdString());
+        categories.insert(category.toStdString());
+        if (name.containsIgnoreCase("Luskii"))
+            ++luskiiPresetCount;
+        require(value(gp2::parameter::sequencerEnabled) < 0.5f,
+                "A factory preset enabled the removed legacy sequencer");
+
+        std::vector<int> fingerprint;
+        for (const auto* parameter : static_cast<juce::AudioProcessor&>(processor).getParameters())
+            fingerprint.push_back(juce::roundToInt(parameter->getValue() * 10000.0f));
+        auto presetHasPatch = false;
+        for (int slot = 0; slot < gp2::PatchSlotBank::maximumSlots; ++slot)
+        {
+            const auto patch = processor.getPatchSlot(slot);
+            if (patch.active)
+            {
+                presetHasPatch = true;
+                require(gp2::PatchSlotBank::isValid(patch),
+                        "Factory preset contains an invalid patch cable");
+            }
+            fingerprint.push_back(patch.active ? 1 : 0);
+            fingerprint.push_back(static_cast<int>(patch.source));
+            fingerprint.push_back(static_cast<int>(patch.destination));
+            fingerprint.push_back(static_cast<int>(patch.mode));
+            fingerprint.push_back(juce::roundToInt(patch.amount * 1000.0f));
+        }
+        if (presetHasPatch)
             ++patchedPresetCount;
+        fingerprints.insert(fingerprint);
+        orderedFingerprints.push_back(std::move(fingerprint));
     }
-    require(patchedPresetCount == 22, "Factory patch-cable coverage changed unexpectedly");
+    require(names.size() == static_cast<size_t>(gp2::PluginProcessor::factoryPresetCount),
+            "Factory preset names are not unique when compared case-insensitively");
+    require(fingerprints.size() == static_cast<size_t>(gp2::PluginProcessor::factoryPresetCount),
+            "Factory presets contain duplicate parameter and patch recipes");
+    require(categories.size() >= 8, "Factory preset category coverage is too narrow");
+    require(luskiiPresetCount == 9, "LUSKII signature preset roster changed");
+    require(patchedPresetCount >= 40,
+            "Too few factory presets demonstrate the patch-cable system");
+
+    for (int index = 34; index < gp2::PluginProcessor::factoryPresetCount; ++index)
+    {
+        auto minimumDifferenceCount = std::numeric_limits<int>::max();
+        const auto& candidate = orderedFingerprints[static_cast<size_t>(index)];
+        for (int comparison = 0; comparison < index; ++comparison)
+        {
+            const auto& existing = orderedFingerprints[static_cast<size_t>(comparison)];
+            auto differenceCount = 0;
+            for (size_t value = 0; value < candidate.size(); ++value)
+                if (candidate[value] != existing[value])
+                    ++differenceCount;
+            minimumDifferenceCount = juce::jmin(minimumDifferenceCount, differenceCount);
+        }
+        require(minimumDifferenceCount >= 6,
+                "A new factory preset is only a cosmetic variation of an existing recipe");
+    }
+}
+
+void testFactoryPresetAudibility()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+    constexpr auto renderSamples = static_cast<int>(sampleRate * 0.45);
+
+    for (int index = 0; index < gp2::PluginProcessor::factoryPresetCount; ++index)
+    {
+        gp2::PluginProcessor processor;
+        processor.prepareToPlay(sampleRate, blockSize);
+        require(processor.applyFactoryPreset(index), "Factory preset could not be rendered");
+        juce::MidiBuffer chord;
+        chord.addEvent(juce::MidiMessage::noteOn(1, 48, 0.82f), 0);
+        chord.addEvent(juce::MidiMessage::noteOn(1, 55, 0.78f), 0);
+        chord.addEvent(juce::MidiMessage::noteOn(1, 60, 0.86f), 0);
+        std::vector<float> samples;
+        render(processor, blockSize, renderSamples, chord, &samples);
+
+        auto peak = 0.0f;
+        for (const auto sample : samples)
+        {
+            require(std::isfinite(sample), "Factory preset rendered non-finite audio");
+            peak = juce::jmax(peak, std::abs(sample));
+        }
+        require(peak > 0.00002f && getRms(samples) > 0.000005f,
+                "Factory preset is effectively silent");
+        require(peak <= 1.01f, "Factory preset exceeded the protected output range");
+    }
 }
 
 void testPatchAutomationAndUndo()
@@ -1321,6 +1496,11 @@ void testPatchAutomationAndUndo()
 void testStateRoundTripAndRejection()
 {
     gp2::PluginProcessor source;
+    require(source.applyFactoryPreset(58), "State source preset was not applied");
+    source.getParameters().state.setProperty(
+        gp2::ui_motion::stateProperty,
+        static_cast<int>(gp2::ui_motion::Level::reduced),
+        nullptr);
     auto* sourceParameter = source.getParameters().getParameter(gp2::parameter::outputGainDb);
     sourceParameter->setValueNotifyingHost(sourceParameter->convertTo0to1(-6.0f));
     setParameter(source, gp2::parameter::voicePlayMode, 3.0f);
@@ -1348,6 +1528,9 @@ void testStateRoundTripAndRejection()
 
     gp2::PluginProcessor restored;
     restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    require(restored.getCurrentProgram() == 58
+                && restored.getProgramName(restored.getCurrentProgram()) == "Luskii After Dark",
+            "State did not restore the selected factory program");
     const auto restoredGain = restored.getParameters().getRawParameterValue(
         gp2::parameter::outputGainDb)->load();
     require(std::abs(restoredGain + 6.0f) < 0.001f, "State did not restore output gain");
@@ -1374,6 +1557,12 @@ void testStateRoundTripAndRejection()
     require(! restoredPatches[5].active, "Rejected patch slot changed patch state");
     require(restored.getSequencerStepNotes(11) == savedSequenceChord,
             "State did not restore sequencer chord data");
+    require(gp2::ui_motion::sanitizeLevel(static_cast<int>(
+                restored.getParameters().state.getProperty(
+                    gp2::ui_motion::stateProperty,
+                    static_cast<int>(gp2::ui_motion::Level::full))))
+                == gp2::ui_motion::Level::reduced,
+            "State did not restore the non-automatable UI motion preference");
 
     auto* restoredParameter = restored.getParameters().getParameter(gp2::parameter::outputGainDb);
     restoredParameter->setValueNotifyingHost(restoredParameter->convertTo0to1(-24.0f));
@@ -1807,13 +1996,153 @@ void testEditorConstruction()
     require(interfaceFont.getTypefaceName().containsIgnoreCase("Instrument Sans"),
             "Embedded Instrument Sans typeface did not load");
 
+    juce::ComboBox presetPopupProbe;
+    presetPopupProbe.setName("factoryPresetBrowser");
+    presetPopupProbe.setSize(248, 31);
+    juce::Label popupLabel;
+    const auto popupOptions = lookAndFeel.getOptionsForComboBoxPopupMenu(
+        presetPopupProbe, popupLabel);
+    require(popupOptions.getMinimumWidth() >= 320
+                && popupOptions.getMaximumNumColumns() == 3
+                && popupOptions.getStandardItemHeight() == 23,
+            "Factory preset popup is not scaled for the complete bank");
+
     gp2::PluginProcessor processor;
     std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorAndMakeActive());
     require(editor != nullptr, "Editor construction returned null");
     require(editor->getWidth() >= 1220 && editor->getHeight() >= 560,
             "Editor does not honour its minimum usable dimensions");
+
+    auto foundMotionControl = false;
+    const juce::ComboBox* factoryBrowser = nullptr;
+    auto foundProgramCountTag = false;
+    std::vector<juce::Component*> pendingComponents { editor.get() };
+    while (! pendingComponents.empty())
+    {
+        auto* component = pendingComponents.back();
+        pendingComponents.pop_back();
+        if (const auto* button = dynamic_cast<const juce::TextButton*>(component);
+            button != nullptr && button->getButtonText().startsWith("MOTION:"))
+            foundMotionControl = true;
+        if (const auto* comboBox = dynamic_cast<const juce::ComboBox*>(component);
+            comboBox != nullptr && comboBox->getName() == "factoryPresetBrowser")
+            factoryBrowser = comboBox;
+        if (const auto* label = dynamic_cast<const juce::Label*>(component);
+            label != nullptr
+            && label->getText().contains("PROGRAM 1 OF "
+                                         + juce::String(gp2::PluginProcessor::factoryPresetCount)))
+            foundProgramCountTag = true;
+        for (int child = 0; child < component->getNumChildComponents(); ++child)
+            pendingComponents.push_back(component->getChildComponent(child));
+    }
+    require(foundMotionControl, "Editor does not expose the UI motion control");
+    require(factoryBrowser != nullptr
+                && factoryBrowser->getNumItems() == gp2::PluginProcessor::factoryPresetCount
+                && factoryBrowser->getSelectedId() == processor.getCurrentProgram() + 1,
+            "Factory preset browser does not expose or select the complete bank");
+    require(foundProgramCountTag, "Factory preset tag does not expose bank position");
+
+    for (const auto size : { juce::Point<int> { 1260, 820 },
+                             juce::Point<int> { 1400, 900 },
+                             juce::Point<int> { 1960, 1260 } })
+    {
+        editor->setSize(size.x, size.y);
+        juce::Image renderedEditor(juce::Image::ARGB, size.x, size.y, true);
+        juce::Graphics graphics(renderedEditor);
+        editor->paintEntireComponent(graphics, true);
+        require(renderedEditor.isValid()
+                    && renderedEditor.getPixelAt(size.x / 2, size.y / 2).getAlpha() > 0,
+                "Editor render smoke test produced an invalid image");
+    }
     processor.editorBeingDeleted(editor.get());
     editor.reset();
+}
+
+void testUiMotionSanitization()
+{
+    using gp2::ui_motion::Level;
+    require(gp2::ui_motion::sanitizeLevel(0) == Level::off,
+            "UI motion off level was not preserved");
+    require(gp2::ui_motion::sanitizeLevel(1) == Level::reduced,
+            "UI motion reduced level was not preserved");
+    require(gp2::ui_motion::sanitizeLevel(2) == Level::full,
+            "UI motion full level was not preserved");
+    require(gp2::ui_motion::sanitizeLevel(-1) == Level::full,
+            "Invalid negative UI motion level did not default to full");
+    require(gp2::ui_motion::sanitizeLevel(99) == Level::full,
+            "Invalid positive UI motion level did not default to full");
+    require(juce::String(gp2::ui_motion::stateProperty) == "uiMotionLevel",
+            "UI motion state property changed");
+}
+
+void testUiMotionDeterminism()
+{
+    using gp2::ui_motion::Level;
+    for (int slot = 0; slot < gp2::PatchSlotBank::maximumSlots; ++slot)
+    {
+        const auto first = gp2::ui_motion::sampleCable(slot, 12.375, Level::full);
+        const auto second = gp2::ui_motion::sampleCable(slot, 12.375, Level::full);
+        require(first.weaveOffset == second.weaveOffset
+                    && first.sagOffset == second.sagOffset
+                    && first.highlightPhase == second.highlightPhase,
+                "UI cable motion is not deterministic");
+    }
+}
+
+void testUiMotionBounds()
+{
+    using gp2::ui_motion::Level;
+    for (int slot = -3; slot < gp2::PatchSlotBank::maximumSlots + 3; ++slot)
+    {
+        for (int frame = -40; frame <= 400; ++frame)
+        {
+            const auto sample = gp2::ui_motion::sampleCable(
+                slot, static_cast<double>(frame) * 0.137, Level::full);
+            require(std::isfinite(sample.weaveOffset)
+                        && std::abs(sample.weaveOffset) <= 1.5f,
+                    "UI cable weave exceeded its contract");
+            require(std::isfinite(sample.sagOffset)
+                        && std::abs(sample.sagOffset) <= 0.9f,
+                    "UI cable sag exceeded its contract");
+            require(std::isfinite(sample.highlightPhase)
+                        && sample.highlightPhase >= 0.0f
+                        && sample.highlightPhase < 1.0f,
+                    "UI cable highlight phase exceeded its contract");
+        }
+    }
+}
+
+void testUiMotionDesynchronization()
+{
+    using gp2::ui_motion::Level;
+    const auto firstSlot = gp2::ui_motion::sampleCable(0, 4.25, Level::full);
+    const auto secondSlot = gp2::ui_motion::sampleCable(1, 4.25, Level::full);
+    require(firstSlot.weaveOffset != secondSlot.weaveOffset
+                || firstSlot.sagOffset != secondSlot.sagOffset
+                || firstSlot.highlightPhase != secondSlot.highlightPhase,
+            "Adjacent UI cables share a synchronized motion phase");
+
+    const auto later = gp2::ui_motion::sampleCable(0, 5.25, Level::full);
+    require(firstSlot.weaveOffset != later.weaveOffset
+                || firstSlot.sagOffset != later.sagOffset
+                || firstSlot.highlightPhase != later.highlightPhase,
+            "Full UI cable motion does not evolve over time");
+}
+
+void testUiMotionStaticLevels()
+{
+    for (const auto level : { gp2::ui_motion::Level::off,
+                              gp2::ui_motion::Level::reduced })
+    {
+        for (const auto slot : { -1, 0, 7, 31 })
+        {
+            const auto sample = gp2::ui_motion::sampleCable(slot, 1234.5, level);
+            require(sample.weaveOffset == 0.0f
+                        && sample.sagOffset == 0.0f
+                        && sample.highlightPhase == 0.0f,
+                    "Reduced or disabled UI motion was not static");
+        }
+    }
 }
 } // namespace
 
@@ -1821,7 +2150,7 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     using Test = std::pair<const char*, void (*)()>;
-    const std::array<Test, 29> tests {
+    const std::array<Test, 35> tests {
         Test { "Parameter layout", &testParameterLayout },
         Test { "Patch-port contract", &testPatchPortContract },
         Test { "Patch graph validation", &testPatchGraphValidation },
@@ -1842,6 +2171,7 @@ int main()
         Test { "Effects and output protection", &testEffectsAndOutputProtection },
         Test { "Effect user path", &testEffectUserPath },
         Test { "Factory presets", &testFactoryPresets },
+        Test { "Factory preset audibility", &testFactoryPresetAudibility },
         Test { "Patch automation and undo", &testPatchAutomationAndUndo },
         Test { "State round trip", &testStateRoundTripAndRejection },
         Test { "Audio rendering", &testAudioRendering },
@@ -1851,6 +2181,11 @@ int main()
         Test { "Performance modes", &testPerformanceModes },
         Test { "Performance MIDI edge cases", &testPerformanceMidiEdgeCases },
         Test { "Editor construction", &testEditorConstruction },
+        Test { "UI motion sanitization", &testUiMotionSanitization },
+        Test { "UI motion determinism", &testUiMotionDeterminism },
+        Test { "UI motion bounds", &testUiMotionBounds },
+        Test { "UI motion desynchronization", &testUiMotionDesynchronization },
+        Test { "UI motion static levels", &testUiMotionStaticLevels },
     };
 
     try

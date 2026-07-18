@@ -56,7 +56,7 @@ public:
                           float filterLane) noexcept;
     std::array<int, PerformanceTools::notesPerStep> getSequencerStepNotes(int index) const noexcept;
     OutputMeterFrame getOutputMeter() const noexcept;
-    static constexpr int factoryPresetCount = 34;
+    static constexpr int factoryPresetCount = 84;
     juce::String getFactoryPresetName(int index) const;
     juce::String getFactoryPresetCategory(int index) const;
     bool applyFactoryPreset(int index);

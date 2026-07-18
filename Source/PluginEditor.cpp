@@ -100,12 +100,34 @@ public:
         const auto pointerOver = isMouseOverOrDragging();
         const auto compatibleHovered = validTarget && (hovered || pointerOver);
         const auto pastelDomain = domainColour.interpolatedWith(ivory, 0.54f);
-        auto pulse = 0.0f;
+        auto pulse = 0.5f;
         if (validTarget)
         {
-            const auto cycle = std::fmod(juce::Time::getMillisecondCounterHiRes(), 1400.0) / 1400.0;
-            pulse = 0.5f + 0.5f * std::sin(
-                static_cast<float>(cycle) * juce::MathConstants<float>::twoPi);
+            if (editor.motionLevel == ui_motion::Level::full)
+            {
+                const auto cycle = std::fmod(editor.animationSeconds, 1.4) / 1.4;
+                pulse = 0.5f + 0.5f * std::sin(
+                    static_cast<float>(cycle) * juce::MathConstants<float>::twoPi);
+            }
+        }
+
+        const auto bloom = editor.motionLevel == ui_motion::Level::off
+                               ? 0.0f
+                               : editor.socketBloomLife[static_cast<size_t>(descriptor.id)];
+        if (bloom > 0.001f)
+        {
+            const auto bloomRadius = 13.5f + (1.0f - bloom) * 8.5f;
+            graphics.setColour(domainColour.withAlpha(0.22f * bloom));
+            graphics.fillEllipse(centre.x - bloomRadius,
+                                 centre.y - bloomRadius,
+                                 bloomRadius * 2.0f,
+                                 bloomRadius * 2.0f);
+            graphics.setColour(domainColour.withAlpha(0.72f * bloom));
+            graphics.drawEllipse(centre.x - bloomRadius,
+                                 centre.y - bloomRadius,
+                                 bloomRadius * 2.0f,
+                                 bloomRadius * 2.0f,
+                                 1.2f);
         }
 
         // Partner cells receive a pale technical-diagram callout. The armed
@@ -374,39 +396,47 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
     versionLabel.setJustificationType(juce::Justification::right);
     addAndMakeVisible(versionLabel);
 
-    juce::String lastCategory;
+    presetBrowser.setName("factoryPresetBrowser");
+    presetBrowser.setScrollWheelEnabled(false);
+    juce::StringArray presetCategories;
     for (int index = 0; index < PluginProcessor::factoryPresetCount; ++index)
+        presetCategories.addIfNotAlreadyThere(processor.getFactoryPresetCategory(index));
+    for (const auto& category : presetCategories)
     {
-        const auto category = processor.getFactoryPresetCategory(index);
-        if (category != lastCategory)
-        {
-            presetBrowser.addSectionHeading(category.toUpperCase());
-            lastCategory = category;
-        }
-        presetBrowser.addItem(processor.getFactoryPresetName(index), index + 1);
+        presetBrowser.addSectionHeading(category.toUpperCase());
+        for (int index = 0; index < PluginProcessor::factoryPresetCount; ++index)
+            if (processor.getFactoryPresetCategory(index) == category)
+                presetBrowser.addItem(juce::String(index + 1).paddedLeft('0', 2)
+                                          + "  " + processor.getFactoryPresetName(index),
+                                      index + 1);
     }
-    presetBrowser.setSelectedId(1, juce::dontSendNotification);
-    presetBrowser.setTooltip("Factory sound library — 34 performance-ready analog patches.");
+    const auto initialProgram = juce::jlimit(
+        0, PluginProcessor::factoryPresetCount - 1, processor.getCurrentProgram());
+    presetBrowser.setSelectedId(initialProgram + 1, juce::dontSendNotification);
+    presetBrowser.setTooltip("Factory sound library — "
+                             + juce::String(PluginProcessor::factoryPresetCount)
+                             + " performance-ready analog patches.");
     presetBrowser.onChange = [this]
     {
         const auto index = presetBrowser.getSelectedId() - 1;
         if (processor.applyFactoryPreset(index))
         {
-            presetTagLabel.setText(processor.getFactoryPresetCategory(index).toUpperCase()
-                                       + "  /  FACTORY",
-                                   juce::dontSendNotification);
+            updatePresetTag(index);
+            presetIsFavourite = false;
+            favouritePresetButton.setButtonText("☆ FAVOURITE");
             refreshPatchEditor();
             setPatchStatus("Preset loaded. Drag a socket, or click two glowing-compatible sockets.");
         }
     };
     addAndMakeVisible(presetBrowser);
 
-    presetTagLabel.setText("INIT  /  FACTORY", juce::dontSendNotification);
+    updatePresetTag(initialProgram);
     presetTagLabel.setFont(designLookAndFeel.instrumentFont(
         8.5f, DesignLookAndFeel::TextWeight::medium, 0.02f));
     presetTagLabel.setColour(juce::Label::textColourId, cyanPanel);
     addAndMakeVisible(presetTagLabel);
 
+    favouritePresetButton.setButtonText("☆ FAVOURITE");
     favouritePresetButton.setTooltip("Mark this preset as a favourite for this session.");
     favouritePresetButton.onClick = [this]
     {
@@ -424,6 +454,23 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
             cableLayer->repaint();
     };
     addAndMakeVisible(cableDisplayButton);
+
+    const auto storedMotionLevel = static_cast<int>(processor.getParameters().state.getProperty(
+        ui_motion::stateProperty, static_cast<int>(ui_motion::Level::full)));
+    motionLevel = ui_motion::sanitizeLevel(storedMotionLevel);
+    refreshMotionButton();
+    motionButton.setTooltip(
+        "Cycle interface motion between Full, Reduced, and Off. This setting is saved with the plug-in state.");
+    motionButton.onClick = [this]
+    {
+        switch (motionLevel)
+        {
+            case ui_motion::Level::full: setMotionLevel(ui_motion::Level::reduced, true); break;
+            case ui_motion::Level::reduced: setMotionLevel(ui_motion::Level::off, true); break;
+            case ui_motion::Level::off: setMotionLevel(ui_motion::Level::full, true); break;
+        }
+    };
+    addAndMakeVisible(motionButton);
 
     for (auto* waveform : { &osc1Waveform, &osc2Waveform })
     {
@@ -723,9 +770,22 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
         addAndMakeVisible(*patchJacks[index]);
     }
 
+    for (const auto& control : controls)
+        registerMotionComponent(control->slider);
+    for (auto* button : { &osc2LowFrequency, &osc2HardSync, &globalLfoSync, &auxEnvelopeLoop,
+                          &arpeggiatorEnabled, &arpeggiatorLatch, &chorusEnabled, &delayEnabled,
+                          &delayPingPong, &reverbEnabled, &patchActive })
+        registerMotionComponent(*button);
+    for (auto* button : { &patchUndoButton, &patchRedoButton, &patchUnplugButton,
+                          &favouritePresetButton, &cableDisplayButton, &motionButton })
+        registerMotionComponent(*button);
+    for (auto& button : patchSlotButtons)
+        registerMotionComponent(button);
+
     refreshPatchEditor();
     lastPatchSignature = calculatePatchSignature();
     setSize(1400, 900);
+    lastAnimationTimeMs = juce::Time::getMillisecondCounterHiRes();
     startTimerHz(30);
 }
 
@@ -828,13 +888,21 @@ void PluginEditor::paint(juce::Graphics& graphics)
                                                   static_cast<float>(getHeight() - frameY + 8),
                                                   10.0f,
                                                   10.0f });
+    if (motionLevel != ui_motion::Level::off && midiActivity > 0.001f)
+    {
+        const auto glowBounds = juce::Rectangle<float> { static_cast<float>(frameX - 3),
+                                                         static_cast<float>(getHeight() - frameY + 5),
+                                                         16.0f,
+                                                         16.0f };
+        graphics.setColour(juce::Colour { 0xff42ad66 }.withAlpha(0.16f * midiActivity));
+        graphics.fillEllipse(glowBounds);
+    }
     graphics.setColour(juce::Colour { 0xff42ad66 }.withAlpha(0.18f + 0.82f * midiActivity));
     graphics.fillEllipse(juce::Rectangle<float> { static_cast<float>(frameX + 2),
                                                   static_cast<float>(getHeight() - frameY + 10),
                                                   6.0f,
                                                   6.0f });
 
-    const auto meter = processor.getOutputMeter();
     const auto meterBounds = juce::Rectangle<float> { static_cast<float>(getWidth() - frameX - 118),
                                                        static_cast<float>(getHeight() - frameY + 8),
                                                        106.0f,
@@ -843,13 +911,25 @@ void PluginEditor::paint(juce::Graphics& graphics)
     graphics.fillRoundedRectangle(meterBounds, 4.0f);
     graphics.setColour(nearBlack);
     graphics.drawRoundedRectangle(meterBounds, 4.0f, 1.0f);
-    const auto meterWidth = meterBounds.getWidth() * juce::jlimit(0.0f, 1.0f, meter.peak);
+    const auto meterWidth = meterBounds.getWidth()
+                            * juce::jlimit(0.0f, 1.0f, displayedOutputPeak);
     if (meterWidth > 0.0f)
     {
-        graphics.setColour(meter.peak > 0.92f ? warningRed : greenPanel.darker(0.12f));
+        graphics.setColour(displayedOutputPeak > 0.92f ? warningRed
+                                                        : greenPanel.darker(0.12f));
         graphics.fillRoundedRectangle(meterBounds.reduced(1.0f).withWidth(
                                           juce::jmax(1.0f, meterWidth - 2.0f)),
                                       3.0f);
+    }
+    if (motionLevel != ui_motion::Level::off && heldOutputPeak > 0.01f)
+    {
+        const auto markerX = meterBounds.getX()
+                             + juce::jlimit(0.0f, 1.0f, heldOutputPeak)
+                                   * meterBounds.getWidth();
+        graphics.setColour(heldOutputPeak > 0.92f ? warningRed : nearBlack.withAlpha(0.72f));
+        graphics.drawVerticalLine(juce::roundToInt(markerX),
+                                  meterBounds.getY() + 1.0f,
+                                  meterBounds.getBottom() - 1.0f);
     }
 
     if (luskiiStickerImage.isValid())
@@ -1050,6 +1130,8 @@ void PluginEditor::layoutPatchBay(juce::Rectangle<int> bounds)
     auto header = inner.removeFromTop(26);
     patchBayLabel.setBounds(header.removeFromLeft(170));
     cableDisplayButton.setBounds(header.removeFromRight(92).reduced(0, 2));
+    header.removeFromRight(5);
+    motionButton.setBounds(header.removeFromRight(106).reduced(0, 2));
     header.removeFromRight(7);
     patchStatusLabel.setBounds(header);
     inner.removeFromTop(5);
@@ -1177,6 +1259,16 @@ void PluginEditor::layoutModule(juce::Rectangle<int> bounds,
         control.label.setBounds(cell.removeFromTop(12));
         control.slider.setBounds(cell);
     }
+}
+
+void PluginEditor::updatePresetTag(int programIndex)
+{
+    if (programIndex < 0 || programIndex >= PluginProcessor::factoryPresetCount)
+        return;
+    presetTagLabel.setText(processor.getFactoryPresetCategory(programIndex).toUpperCase()
+                               + "  /  PROGRAM " + juce::String(programIndex + 1)
+                               + " OF " + juce::String(PluginProcessor::factoryPresetCount),
+                           juce::dontSendNotification);
 }
 
 void PluginEditor::addRotaryControl(const char* parameterId,
@@ -1383,12 +1475,42 @@ std::optional<PatchPortId> PluginEditor::findPatchJack(juce::Point<float> editor
 
 juce::Path PluginEditor::getCablePath(int slotIndex) const
 {
-    juce::Path path;
     if (slotIndex < 0 || slotIndex >= PatchSlotBank::maximumSlots)
-        return path;
+        return {};
     const auto slot = processor.getPatchSlot(slotIndex);
     if (! slot.active)
-        return path;
+        return {};
+    return getCablePath(slot, slotIndex, 0.0f, 0.0f);
+}
+
+juce::Path PluginEditor::getCableRenderPath(int slotIndex) const
+{
+    if (slotIndex < 0 || slotIndex >= PatchSlotBank::maximumSlots)
+        return {};
+    const auto slot = processor.getPatchSlot(slotIndex);
+    if (! slot.active)
+        return {};
+
+    const auto sample = ui_motion::sampleCable(slotIndex, animationSeconds, motionLevel);
+    const auto life = cableSettleLife[static_cast<size_t>(slotIndex)];
+    const auto progress = 1.0f - life;
+    const auto transientEnabled = motionLevel != ui_motion::Level::off && life > 0.0f;
+    const auto settleWave = transientEnabled
+                                ? std::sin(progress * juce::MathConstants<float>::twoPi * 1.35f)
+                                      * life
+                                : 0.0f;
+    return getCablePath(slot,
+                        slotIndex,
+                        sample.weaveOffset + settleWave * 2.2f,
+                        sample.sagOffset + settleWave * 4.2f);
+}
+
+juce::Path PluginEditor::getCablePath(const PatchSlot& slot,
+                                      int slotIndex,
+                                      float weaveOffset,
+                                      float sagOffset) const
+{
+    juce::Path path;
     const auto sourceIndex = static_cast<size_t>(slot.source);
     const auto destinationIndex = static_cast<size_t>(slot.destination);
     if (sourceIndex >= patchJackBounds.size() || destinationIndex >= patchJackBounds.size())
@@ -1396,8 +1518,9 @@ juce::Path PluginEditor::getCablePath(int slotIndex) const
 
     const auto start = patchJackBounds[sourceIndex].getCentre();
     const auto end = patchJackBounds[destinationIndex].getCentre();
-    const auto verticalDistance = juce::jmax(34.0f, std::abs(end.y - start.y) * 0.58f);
-    const auto weave = static_cast<float>((slotIndex % 5) - 2) * 5.0f;
+    const auto verticalDistance = juce::jmax(34.0f, std::abs(end.y - start.y) * 0.58f)
+                                  + sagOffset;
+    const auto weave = static_cast<float>((slotIndex % 5) - 2) * 5.0f + weaveOffset;
     path.startNewSubPath(start);
     path.cubicTo(start.translated(weave, verticalDistance),
                  end.translated(-weave, -verticalDistance),
@@ -1416,8 +1539,11 @@ juce::Path PluginEditor::getDragCablePath() const
     const auto start = patchJackBounds[index].getCentre();
     const auto vertical = juce::jmax(30.0f, std::abs(dragPosition.y - start.y) * 0.55f);
     path.startNewSubPath(start);
-    path.cubicTo(start.translated(0.0f, vertical),
-                 dragPosition.translated(0.0f, -vertical),
+    const auto flex = motionLevel == ui_motion::Level::full
+                          ? std::sin(static_cast<float>(animationSeconds) * 3.1f) * 1.1f
+                          : 0.0f;
+    path.cubicTo(start.translated(flex, vertical),
+                 dragPosition.translated(-flex, -vertical),
                  dragPosition);
     return path;
 }
@@ -1427,19 +1553,44 @@ void PluginEditor::paintPatchCables(juce::Graphics& graphics) const
     if (patchCanvasBounds.isEmpty())
         return;
     graphics.saveState();
-    graphics.reduceClipRegion(patchCanvasBounds.expanded(5));
+    graphics.reduceClipRegion(patchCanvasBounds.expanded(9));
+
+    if (motionLevel != ui_motion::Level::off)
+    {
+        for (const auto& trace : cableReleaseTraces)
+        {
+            if (trace.life <= 0.001f || trace.path.isEmpty())
+                continue;
+            const auto alpha = trace.life * trace.life;
+            graphics.setColour(juce::Colours::black.withAlpha(alpha * 0.16f));
+            graphics.strokePath(trace.path,
+                                juce::PathStrokeType(trace.thickness + 1.3f,
+                                                     juce::PathStrokeType::curved,
+                                                     juce::PathStrokeType::rounded));
+            graphics.setColour(trace.colour.withAlpha(alpha * 0.52f));
+            graphics.strokePath(trace.path,
+                                juce::PathStrokeType(trace.thickness,
+                                                     juce::PathStrokeType::curved,
+                                                     juce::PathStrokeType::rounded));
+        }
+    }
 
     for (int index = 0; index < PatchSlotBank::maximumSlots; ++index)
     {
         const auto slot = processor.getPatchSlot(index);
         if (! slot.active)
             continue;
-        const auto path = getCablePath(index);
+        const auto path = getCableRenderPath(index);
         const auto* source = findPatchPort(slot.source);
         const auto colour = patchDomainColour(source != nullptr ? source->domain
                                                                 : PatchSignalDomain::controlGlobal);
         const auto selected = index == selectedPatchSlot;
-        const auto alpha = cableDisplayMode == 1 && ! selected ? 0.10f : (selected ? 1.0f : 0.86f);
+        const auto entranceAlpha = motionLevel == ui_motion::Level::off
+                                       ? 1.0f
+                                       : 1.0f - cableSettleLife[static_cast<size_t>(index)] * 0.42f;
+        const auto alpha = (cableDisplayMode == 1 && ! selected ? 0.10f
+                                                                : (selected ? 1.0f : 0.86f))
+                           * entranceAlpha;
         const auto thickness = 3.2f + std::abs(slot.amount) * 0.9f + (selected ? 0.45f : 0.0f);
 
         graphics.setColour(juce::Colours::black.withAlpha(alpha * 0.36f));
@@ -1460,6 +1611,33 @@ void PluginEditor::paintPatchCables(juce::Graphics& graphics) const
                             juce::PathStrokeType(thickness,
                                                  juce::PathStrokeType::curved,
                                                  juce::PathStrokeType::rounded));
+
+        if (selected && motionLevel == ui_motion::Level::full)
+        {
+            const auto length = path.getLength();
+            if (length > 18.0f)
+            {
+                const auto sample = ui_motion::sampleCable(index, animationSeconds, motionLevel);
+                const auto centreDistance = 8.0f + sample.highlightPhase * (length - 16.0f);
+                const auto startPoint = path.getPointAlongPath(
+                    juce::jlimit(0.0f, length, centreDistance - 5.5f));
+                const auto endPoint = path.getPointAlongPath(
+                    juce::jlimit(0.0f, length, centreDistance + 5.5f));
+                juce::Path registrationDash;
+                registrationDash.startNewSubPath(startPoint);
+                registrationDash.lineTo(endPoint);
+                graphics.setColour(juce::Colours::black.withAlpha(0.34f));
+                graphics.strokePath(registrationDash,
+                                    juce::PathStrokeType(3.0f,
+                                                         juce::PathStrokeType::curved,
+                                                         juce::PathStrokeType::rounded));
+                graphics.setColour(ivory.withAlpha(0.92f));
+                graphics.strokePath(registrationDash,
+                                    juce::PathStrokeType(1.35f,
+                                                         juce::PathStrokeType::curved,
+                                                         juce::PathStrokeType::rounded));
+            }
+        }
     }
 
     if (draggedPatchPort.has_value())
@@ -1650,6 +1828,7 @@ void PluginEditor::refreshPatchEditor()
 
 void PluginEditor::refreshPatchVisuals()
 {
+    capturePatchTransitions();
     for (int index = 0; index < PatchSlotBank::maximumSlots; ++index)
     {
         const auto slot = processor.getPatchSlot(index);
@@ -1785,6 +1964,155 @@ juce::Colour PluginEditor::patchDomainColour(PatchSignalDomain domain)
     return silver;
 }
 
+void PluginEditor::setMotionLevel(ui_motion::Level level, bool persist)
+{
+    motionLevel = level;
+    if (persist)
+        processor.getParameters().state.setProperty(
+            ui_motion::stateProperty, static_cast<int>(motionLevel), nullptr);
+
+    if (motionLevel == ui_motion::Level::off)
+    {
+        cableSettleLife.fill(0.0f);
+        socketBloomLife.fill(0.0f);
+        for (auto& trace : cableReleaseTraces)
+            trace.life = 0.0f;
+    }
+
+    refreshMotionButton();
+    if (cableLayer != nullptr)
+        cableLayer->repaint(patchCanvasBounds.expanded(9));
+    for (auto& jack : patchJacks)
+        if (jack != nullptr)
+            jack->repaint();
+}
+
+void PluginEditor::refreshMotionButton()
+{
+    switch (motionLevel)
+    {
+        case ui_motion::Level::full: motionButton.setButtonText("MOTION: FULL"); break;
+        case ui_motion::Level::reduced: motionButton.setButtonText("MOTION: REDUCED"); break;
+        case ui_motion::Level::off: motionButton.setButtonText("MOTION: OFF"); break;
+    }
+}
+
+void PluginEditor::registerMotionComponent(juce::Component& component)
+{
+    ComponentMotionState state;
+    state.component = &component;
+    if (const auto* button = dynamic_cast<const juce::Button*>(&component))
+        state.lastToggleState = button->getToggleState();
+    component.getProperties().set("gp2HoverMix", 0.0);
+    component.getProperties().set("gp2PressMix", 0.0);
+    component.getProperties().set("gp2ActivationPulse", 0.0);
+    componentMotionStates.push_back(state);
+}
+
+void PluginEditor::updateComponentMotion(float deltaSeconds)
+{
+    const auto animate = motionLevel != ui_motion::Level::off;
+    const auto approach = [deltaSeconds, animate](float current, float target, float duration)
+    {
+        if (! animate)
+            return target;
+        const auto amount = juce::jlimit(0.0f, 1.0f, deltaSeconds / duration);
+        return current + (target - current) * amount;
+    };
+
+    for (auto& state : componentMotionStates)
+    {
+        if (state.component == nullptr)
+            continue;
+
+        const auto hoverTarget = state.component->isMouseOverOrDragging() ? 1.0f : 0.0f;
+        const auto pressTarget = state.component->isMouseButtonDown() ? 1.0f : 0.0f;
+        const auto previousPress = state.press;
+        state.hover = approach(state.hover, hoverTarget, hoverTarget > state.hover ? 0.10f : 0.16f);
+        state.press = approach(state.press, pressTarget, pressTarget > state.press ? 0.055f : 0.09f);
+
+        if (auto* button = dynamic_cast<juce::Button*>(state.component))
+        {
+            const auto toggleState = button->getToggleState();
+            if (animate && toggleState && toggleState != state.lastToggleState)
+                state.activation = 1.0f;
+            state.lastToggleState = toggleState;
+        }
+        if (animate && pressTarget > 0.5f && previousPress < 0.08f)
+            state.activation = juce::jmax(state.activation, 0.62f);
+        state.activation = animate
+                               ? juce::jmax(0.0f, state.activation - deltaSeconds / 0.32f)
+                               : 0.0f;
+
+        auto& properties = state.component->getProperties();
+        const auto oldHover = static_cast<float>(properties.getWithDefault("gp2HoverMix", 0.0));
+        const auto oldPress = static_cast<float>(properties.getWithDefault("gp2PressMix", 0.0));
+        const auto oldActivation = static_cast<float>(
+            properties.getWithDefault("gp2ActivationPulse", 0.0));
+        if (std::abs(oldHover - state.hover) > 0.002f
+            || std::abs(oldPress - state.press) > 0.002f
+            || std::abs(oldActivation - state.activation) > 0.002f)
+        {
+            properties.set("gp2HoverMix", state.hover);
+            properties.set("gp2PressMix", state.press);
+            properties.set("gp2ActivationPulse", state.activation);
+            state.component->repaint();
+        }
+    }
+}
+
+void PluginEditor::capturePatchTransitions()
+{
+    std::array<PatchSlot, PatchSlotBank::maximumSlots> currentSlots {};
+    for (int index = 0; index < PatchSlotBank::maximumSlots; ++index)
+        currentSlots[static_cast<size_t>(index)] = processor.getPatchSlot(index);
+
+    if (! hasPatchVisualSnapshot)
+    {
+        lastVisualPatchSlots = currentSlots;
+        hasPatchVisualSnapshot = true;
+        return;
+    }
+
+    for (int index = 0; index < PatchSlotBank::maximumSlots; ++index)
+    {
+        const auto arrayIndex = static_cast<size_t>(index);
+        const auto& previous = lastVisualPatchSlots[arrayIndex];
+        const auto& current = currentSlots[arrayIndex];
+        const auto routeChanged = previous.source != current.source
+                                  || previous.destination != current.destination;
+
+        if (motionLevel != ui_motion::Level::off && previous.active
+            && (! current.active || routeChanged))
+        {
+            auto& trace = cableReleaseTraces[arrayIndex];
+            trace.path = getCablePath(previous, index, 0.0f, 0.0f);
+            const auto* descriptor = findPatchPort(previous.source);
+            trace.colour = patchDomainColour(descriptor != nullptr ? descriptor->domain
+                                                                    : PatchSignalDomain::controlGlobal);
+            trace.thickness = 3.2f + std::abs(previous.amount) * 0.9f;
+            trace.life = 1.0f;
+        }
+
+        if (motionLevel != ui_motion::Level::off && current.active
+            && (! previous.active || routeChanged))
+        {
+            cableSettleLife[arrayIndex] = 1.0f;
+            socketBloomLife[static_cast<size_t>(current.source)] = 1.0f;
+            socketBloomLife[static_cast<size_t>(current.destination)] = 1.0f;
+        }
+    }
+    lastVisualPatchSlots = currentSlots;
+}
+
+bool PluginEditor::hasActiveCable() const noexcept
+{
+    for (int index = 0; index < PatchSlotBank::maximumSlots; ++index)
+        if (processor.getPatchSlot(index).active)
+            return true;
+    return false;
+}
+
 std::uint64_t PluginEditor::calculatePatchSignature() const noexcept
 {
     auto signature = std::uint64_t { 1469598103934665603ull };
@@ -1806,6 +2134,30 @@ std::uint64_t PluginEditor::calculatePatchSignature() const noexcept
 
 void PluginEditor::timerCallback()
 {
+    const auto nowMs = juce::Time::getMillisecondCounterHiRes();
+    const auto deltaSeconds = static_cast<float>(juce::jlimit(
+        0.0, 0.1, (nowMs - lastAnimationTimeMs) / 1000.0));
+    lastAnimationTimeMs = nowMs;
+    if (! isShowing())
+        return;
+
+    animationSeconds += static_cast<double>(deltaSeconds);
+    const auto storedMotionLevel = ui_motion::sanitizeLevel(static_cast<int>(
+        processor.getParameters().state.getProperty(
+            ui_motion::stateProperty, static_cast<int>(ui_motion::Level::full))));
+    if (storedMotionLevel != motionLevel)
+        setMotionLevel(storedMotionLevel, false);
+
+    const auto currentProgram = juce::jlimit(
+        0, PluginProcessor::factoryPresetCount - 1, processor.getCurrentProgram());
+    if (presetBrowser.getSelectedId() != currentProgram + 1)
+    {
+        presetBrowser.setSelectedId(currentProgram + 1, juce::dontSendNotification);
+        updatePresetTag(currentProgram);
+        presetIsFavourite = false;
+        favouritePresetButton.setButtonText("☆ FAVOURITE");
+    }
+
     const auto activityGeneration = processor.getMidiActivityGeneration();
     if (activityGeneration != lastMidiActivityGeneration)
     {
@@ -1814,8 +2166,56 @@ void PluginEditor::timerCallback()
     }
     else
     {
-        midiActivity = juce::jmax(0.0f, midiActivity - 0.055f);
+        midiActivity = juce::jmax(0.0f, midiActivity - deltaSeconds / 0.55f);
     }
+
+    const auto outputTarget = juce::jlimit(0.0f, 1.0f, processor.getOutputMeter().peak);
+    if (motionLevel == ui_motion::Level::off)
+    {
+        displayedOutputPeak = outputTarget;
+        heldOutputPeak = outputTarget;
+        peakHoldSeconds = 0.0f;
+    }
+    else
+    {
+        const auto timeConstant = outputTarget > displayedOutputPeak ? 0.045f : 0.28f;
+        const auto smoothing = 1.0f - std::exp(-deltaSeconds / timeConstant);
+        displayedOutputPeak += (outputTarget - displayedOutputPeak) * smoothing;
+        if (displayedOutputPeak >= heldOutputPeak)
+        {
+            heldOutputPeak = displayedOutputPeak;
+            peakHoldSeconds = 0.55f;
+        }
+        else if (peakHoldSeconds > 0.0f)
+        {
+            peakHoldSeconds = juce::jmax(0.0f, peakHoldSeconds - deltaSeconds);
+        }
+        else
+        {
+            heldOutputPeak = juce::jmax(displayedOutputPeak,
+                                        heldOutputPeak - deltaSeconds * 0.72f);
+        }
+    }
+
+    auto cableTransientActive = false;
+    auto socketTransientActive = false;
+    for (auto& life : cableSettleLife)
+    {
+        life = juce::jmax(0.0f, life - deltaSeconds / 0.38f);
+        cableTransientActive = cableTransientActive || life > 0.001f;
+    }
+    for (auto& trace : cableReleaseTraces)
+    {
+        trace.life = juce::jmax(0.0f, trace.life - deltaSeconds / 0.20f);
+        cableTransientActive = cableTransientActive || trace.life > 0.001f;
+    }
+    for (auto& life : socketBloomLife)
+    {
+        life = juce::jmax(0.0f, life - deltaSeconds / 0.36f);
+        socketTransientActive = socketTransientActive || life > 0.001f;
+    }
+
+    updateComponentMotion(deltaSeconds);
 
     const auto signature = calculatePatchSignature();
     if (signature != lastPatchSignature)
@@ -1826,12 +2226,18 @@ void PluginEditor::timerCallback()
 
     patchUndoButton.setEnabled(processor.canUndoPatchEdit());
     patchRedoButton.setEnabled(processor.canRedoPatchEdit());
-    if (armedPatchPort.has_value() || draggedPatchPort.has_value())
+    if (armedPatchPort.has_value() || draggedPatchPort.has_value() || socketTransientActive)
     {
         for (auto& jack : patchJacks)
             if (jack != nullptr)
                 jack->repaint();
     }
+
+    const auto needsContinuousCableMotion = motionLevel == ui_motion::Level::full
+                                            && hasActiveCable();
+    if (cableLayer != nullptr
+        && (needsContinuousCableMotion || cableTransientActive || draggedPatchPort.has_value()))
+        cableLayer->repaint(patchCanvasBounds.expanded(9));
     repaint(0, getHeight() - 55, getWidth(), 35);
 }
 } // namespace gp2

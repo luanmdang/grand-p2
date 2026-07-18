@@ -22,6 +22,27 @@ const auto green = juce::Colour { 0xff91ca7b };
 const auto yellow = juce::Colour { 0xffece56b };
 const auto red = juce::Colour { 0xffdf322f };
 const auto pink = juce::Colour { 0xffe69292 };
+const juce::Identifier hoverMixProperty { "gp2HoverMix" };
+const juce::Identifier pressMixProperty { "gp2PressMix" };
+const juce::Identifier activationPulseProperty { "gp2ActivationPulse" };
+
+float interactionMix(const juce::Component& component,
+                     const juce::Identifier& property,
+                     float fallback)
+{
+    const auto safeFallback = juce::jlimit(0.0f, 1.0f, fallback);
+    const auto& properties = component.getProperties();
+    if (! properties.contains(property))
+        return safeFallback;
+
+    const auto& value = properties[property];
+    if (! (value.isDouble() || value.isInt() || value.isInt64() || value.isBool()))
+        return safeFallback;
+
+    const auto numericValue = static_cast<float>(static_cast<double>(value));
+    return std::isfinite(numericValue) ? juce::jlimit(0.0f, 1.0f, numericValue)
+                                       : safeFallback;
+}
 
 float angleFor(float position, float startAngle, float endAngle)
 {
@@ -216,7 +237,9 @@ void DesignLookAndFeel::drawRotarySlider(juce::Graphics& graphics,
     const auto radius = diameter * 0.5f;
     const auto centre = bounds.getCentre();
     const auto currentAngle = angleFor(sliderPosition, rotaryStartAngle, rotaryEndAngle);
-    const auto hovered = slider.isMouseOverOrDragging();
+    const auto hoverMix = interactionMix(slider,
+                                         hoverMixProperty,
+                                         slider.isMouseOverOrDragging() ? 1.0f : 0.0f);
     const auto focused = slider.hasKeyboardFocus(true);
 
     // Sparse printed calibration marks. They remain black like the reference
@@ -234,12 +257,16 @@ void DesignLookAndFeel::drawRotarySlider(juce::Graphics& graphics,
                           major ? 1.35f : 0.9f);
     }
 
-    if (hovered || focused)
+    const auto focusMix = focused ? 1.0f : 0.0f;
+    const auto ringMix = juce::jmax(hoverMix, focusMix);
+    if (ringMix > 0.001f)
     {
         const auto focusBounds = juce::Rectangle<float> { diameter + 7.0f, diameter + 7.0f }
                                      .withCentre(centre);
-        graphics.setColour(cyan.withAlpha(focused ? 0.90f : 0.55f));
-        graphics.drawEllipse(focusBounds, focused ? 1.6f : 1.0f);
+        const auto ringAlpha = juce::jlimit(0.0f, 0.90f,
+                                            hoverMix * 0.55f + focusMix * 0.90f);
+        graphics.setColour(cyan.withAlpha(ringAlpha));
+        graphics.drawEllipse(focusBounds, 0.9f + focusMix * 0.7f + hoverMix * 0.1f);
     }
 
     const auto flutes = diameter < 33.0f ? 14 : 18;
@@ -444,23 +471,39 @@ void DesignLookAndFeel::drawButtonBackground(juce::Graphics& graphics,
 
     const auto toggled = button.getToggleState();
     const auto accent = accentForButton(button);
+    const auto hoverMix = interactionMix(button, hoverMixProperty, highlighted ? 1.0f : 0.0f);
+    const auto pressMix = interactionMix(button, pressMixProperty, down ? 1.0f : 0.0f);
+    const auto activationPulse = interactionMix(button,
+                                                 activationPulseProperty,
+                                                 toggled ? 1.0f : 0.0f);
     auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
-    if (down)
-        bounds = bounds.reduced(0.8f).translated(0.0f, 0.7f);
+    bounds = bounds.reduced(pressMix * 0.8f).translated(0.0f, pressMix * 0.8f);
 
     const auto path = roundedPath(bounds, 2.0f);
-    graphics.setColour(toggled ? accent : (highlighted ? paper : paperBright));
+    const auto idleFace = paperBright.interpolatedWith(paper, hoverMix * 0.75f);
+    graphics.setColour(toggled ? accent.interpolatedWith(paperBright, hoverMix * 0.10f)
+                               : idleFace);
     graphics.fillPath(path);
     graphics.setColour(ink);
     graphics.strokePath(path, juce::PathStrokeType { 1.2f });
 
     // Small red status lens echoes the square illuminated switches in the
     // reference without adding a glossy or skeuomorphic effect.
-    if (toggled)
+    if (toggled || activationPulse > 0.001f)
     {
         const auto lens = juce::Rectangle<float> { 4.0f, 4.0f }
                               .withCentre({ bounds.getRight() - 6.0f, bounds.getY() + 6.0f });
-        graphics.setColour(red);
+
+        if (activationPulse > 0.001f)
+        {
+            const auto bloom = lens.expanded(2.0f + activationPulse * 1.5f);
+            graphics.setColour(accent.withAlpha(activationPulse * 0.16f));
+            graphics.fillEllipse(bloom);
+            graphics.setColour(accent.withAlpha(activationPulse * 0.32f));
+            graphics.drawEllipse(bloom.reduced(0.5f), 0.8f);
+        }
+
+        graphics.setColour(toggled ? red : accent);
         graphics.fillEllipse(lens);
         graphics.setColour(ink);
         graphics.drawEllipse(lens, 0.65f);
@@ -476,12 +519,13 @@ void DesignLookAndFeel::drawButtonText(juce::Graphics& graphics,
                                        bool down)
 {
     juce::ignoreUnused(highlighted);
+    juce::Graphics::ScopedSaveState saveState(graphics);
+    const auto pressMix = interactionMix(button, pressMixProperty, down ? 1.0f : 0.0f);
+    graphics.addTransform(juce::AffineTransform::translation(0.0f, pressMix * 0.8f));
     auto font = getTextButtonFont(button, button.getHeight());
     graphics.setFont(font);
     graphics.setColour(ink.withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.42f));
     auto bounds = button.getLocalBounds().reduced(7, 1);
-    if (down)
-        bounds.translate(0, 1);
     graphics.drawFittedText(button.getButtonText(), bounds, juce::Justification::centred, 1, 0.82f);
 }
 
@@ -503,6 +547,8 @@ void DesignLookAndFeel::drawToggleButton(juce::Graphics& graphics,
         graphics.setOpacity(0.40f);
 
     const auto height = static_cast<float>(button.getHeight());
+    const auto hoverMix = interactionMix(button, hoverMixProperty, highlighted ? 1.0f : 0.0f);
+    const auto pressMix = interactionMix(button, pressMixProperty, down ? 1.0f : 0.0f);
     const auto switchHeight = juce::jlimit(10.5f, 14.0f, height - 7.0f);
     const auto switchWidth = switchHeight * 1.55f;
     const auto switchBounds = juce::Rectangle<float> { switchWidth, switchHeight }
@@ -522,13 +568,17 @@ void DesignLookAndFeel::drawToggleButton(juce::Graphics& graphics,
                                TextWeight::medium,
                                0.005f);
     graphics.setFont(font);
-    graphics.setColour(ink.withAlpha(highlighted ? 1.0f : 0.88f));
-    graphics.drawFittedText(button.getButtonText(),
-                            button.getLocalBounds().withTrimmedLeft(juce::roundToInt(switchWidth) + 6)
-                                                   .withTrimmedRight(2),
-                            juce::Justification::centredLeft,
-                            1,
-                            0.80f);
+    graphics.setColour(ink.withAlpha(0.88f + hoverMix * 0.12f));
+    {
+        juce::Graphics::ScopedSaveState textState(graphics);
+        graphics.addTransform(juce::AffineTransform::translation(0.0f, pressMix * 0.75f));
+        graphics.drawFittedText(button.getButtonText(),
+                                button.getLocalBounds().withTrimmedLeft(juce::roundToInt(switchWidth) + 6)
+                                                       .withTrimmedRight(2),
+                                juce::Justification::centredLeft,
+                                1,
+                                0.80f);
+    }
 
     if (button.hasKeyboardFocus(true))
         drawFocusOutline(graphics, button.getLocalBounds().toFloat().reduced(0.5f));
@@ -545,23 +595,40 @@ void DesignLookAndFeel::drawTickBox(juce::Graphics& graphics,
                                     bool highlighted,
                                     bool down)
 {
-    juce::ignoreUnused(component);
     juce::Graphics::ScopedSaveState saveState(graphics);
     if (! enabled)
         graphics.setOpacity(0.40f);
 
+    const auto hoverMix = interactionMix(component, hoverMixProperty, highlighted ? 1.0f : 0.0f);
+    const auto pressMix = interactionMix(component, pressMixProperty, down ? 1.0f : 0.0f);
+    const auto activationPulse = interactionMix(component,
+                                                 activationPulseProperty,
+                                                 ticked ? 1.0f : 0.0f);
+    auto accent = cyan;
+    if (const auto* button = dynamic_cast<const juce::Button*>(&component))
+        accent = accentForButton(*button);
+
     auto base = juce::Rectangle<float> { x, y, width, height }.reduced(0.5f);
-    if (down)
-        base.translate(0.0f, 0.6f);
+    base = base.reduced(pressMix * 0.35f).translated(0.0f, pressMix * 0.75f);
     graphics.setColour(ticked ? cyanBright : paperBright);
     graphics.fillRoundedRectangle(base, 2.0f);
-    graphics.setColour(highlighted ? cyan : ink);
-    graphics.drawRoundedRectangle(base, 2.0f, highlighted ? 1.5f : 1.1f);
+    graphics.setColour(ink.interpolatedWith(cyan, hoverMix));
+    graphics.drawRoundedRectangle(base, 2.0f, 1.1f + hoverMix * 0.4f);
 
     const auto thumbSize = base.getHeight() - 5.0f;
     const auto thumbX = ticked ? base.getRight() - 2.5f - thumbSize : base.getX() + 2.5f;
     const auto thumb = juce::Rectangle<float> { thumbSize, thumbSize }
                            .withCentre({ thumbX + thumbSize * 0.5f, base.getCentreY() });
+
+    if (activationPulse > 0.001f)
+    {
+        const auto bloom = thumb.expanded(1.8f + activationPulse * 1.4f);
+        graphics.setColour(accent.withAlpha(activationPulse * 0.14f));
+        graphics.fillEllipse(bloom);
+        graphics.setColour(accent.withAlpha(activationPulse * 0.28f));
+        graphics.drawEllipse(bloom.reduced(0.4f), 0.75f);
+    }
+
     graphics.setColour(ticked ? red : paperShade);
     graphics.fillEllipse(thumb);
     graphics.setColour(ink);
@@ -625,6 +692,18 @@ void DesignLookAndFeel::positionComboBoxText(juce::ComboBox& box, juce::Label& l
     label.setJustificationType(juce::Justification::centredLeft);
     label.setColour(juce::Label::textColourId, ink);
     label.setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
+}
+
+juce::PopupMenu::Options DesignLookAndFeel::getOptionsForComboBoxPopupMenu(
+    juce::ComboBox& box,
+    juce::Label& label)
+{
+    auto options = juce::LookAndFeel_V4::getOptionsForComboBoxPopupMenu(box, label);
+    if (box.getName() == "factoryPresetBrowser")
+        options = options.withMinimumWidth(juce::jmax(320, box.getWidth()))
+                      .withMaximumNumColumns(3)
+                      .withStandardItemHeight(23);
+    return options;
 }
 
 void DesignLookAndFeel::drawPopupMenuBackground(juce::Graphics& graphics, int width, int height)
