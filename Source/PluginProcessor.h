@@ -40,12 +40,44 @@ public:
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    DryVoiceSettings getDryVoiceSettings() const;
 
     juce::AudioProcessorValueTreeState parameters;
-    DiagnosticSynth synth;
+    MonophonicSynth synth;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outputGain;
     std::atomic<std::uint32_t> midiActivityGeneration { 0 };
+
     std::atomic<float>* outputGainDb = nullptr;
+    std::atomic<float>* osc1Waveform = nullptr;
+    std::atomic<float>* osc1Octave = nullptr;
+    std::atomic<float>* osc1Semitone = nullptr;
+    std::atomic<float>* osc1FineCents = nullptr;
+    std::atomic<float>* osc1PulseWidth = nullptr;
+    std::atomic<float>* osc1LevelDb = nullptr;
+    std::atomic<float>* osc2Waveform = nullptr;
+    std::atomic<float>* osc2Octave = nullptr;
+    std::atomic<float>* osc2Semitone = nullptr;
+    std::atomic<float>* osc2FineCents = nullptr;
+    std::atomic<float>* osc2PulseWidth = nullptr;
+    std::atomic<float>* osc2LevelDb = nullptr;
+    std::atomic<float>* osc2LowFrequency = nullptr;
+    std::atomic<float>* osc2LowFrequencyRateHz = nullptr;
+    std::atomic<float>* osc2HardSync = nullptr;
+    std::atomic<float>* subLevelDb = nullptr;
+    std::atomic<float>* noiseLevelDb = nullptr;
+    std::atomic<float>* drive = nullptr;
+    std::atomic<float>* filterCutoffHz = nullptr;
+    std::atomic<float>* filterResonance = nullptr;
+    std::atomic<float>* filterEnvelopeAmount = nullptr;
+    std::atomic<float>* filterKeyTracking = nullptr;
+    std::atomic<float>* filterAttackSeconds = nullptr;
+    std::atomic<float>* filterDecaySeconds = nullptr;
+    std::atomic<float>* filterSustain = nullptr;
+    std::atomic<float>* filterReleaseSeconds = nullptr;
+    std::atomic<float>* ampAttackSeconds = nullptr;
+    std::atomic<float>* ampDecaySeconds = nullptr;
+    std::atomic<float>* ampSustain = nullptr;
+    std::atomic<float>* ampReleaseSeconds = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

@@ -8,12 +8,44 @@ PluginProcessor::PluginProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       parameters(*this, nullptr, parameter::stateRoot, createParameterLayout())
 {
-    outputGainDb = parameters.getRawParameterValue(parameter::outputGainDb);
+    const auto raw = [this](const char* id) { return parameters.getRawParameterValue(id); };
+    outputGainDb = raw(parameter::outputGainDb);
+    osc1Waveform = raw(parameter::osc1Waveform);
+    osc1Octave = raw(parameter::osc1Octave);
+    osc1Semitone = raw(parameter::osc1Semitone);
+    osc1FineCents = raw(parameter::osc1FineCents);
+    osc1PulseWidth = raw(parameter::osc1PulseWidth);
+    osc1LevelDb = raw(parameter::osc1LevelDb);
+    osc2Waveform = raw(parameter::osc2Waveform);
+    osc2Octave = raw(parameter::osc2Octave);
+    osc2Semitone = raw(parameter::osc2Semitone);
+    osc2FineCents = raw(parameter::osc2FineCents);
+    osc2PulseWidth = raw(parameter::osc2PulseWidth);
+    osc2LevelDb = raw(parameter::osc2LevelDb);
+    osc2LowFrequency = raw(parameter::osc2LowFrequency);
+    osc2LowFrequencyRateHz = raw(parameter::osc2LowFrequencyRateHz);
+    osc2HardSync = raw(parameter::osc2HardSync);
+    subLevelDb = raw(parameter::subLevelDb);
+    noiseLevelDb = raw(parameter::noiseLevelDb);
+    drive = raw(parameter::drive);
+    filterCutoffHz = raw(parameter::filterCutoffHz);
+    filterResonance = raw(parameter::filterResonance);
+    filterEnvelopeAmount = raw(parameter::filterEnvelopeAmount);
+    filterKeyTracking = raw(parameter::filterKeyTracking);
+    filterAttackSeconds = raw(parameter::filterAttackSeconds);
+    filterDecaySeconds = raw(parameter::filterDecaySeconds);
+    filterSustain = raw(parameter::filterSustain);
+    filterReleaseSeconds = raw(parameter::filterReleaseSeconds);
+    ampAttackSeconds = raw(parameter::ampAttackSeconds);
+    ampDecaySeconds = raw(parameter::ampDecaySeconds);
+    ampSustain = raw(parameter::ampSustain);
+    ampReleaseSeconds = raw(parameter::ampReleaseSeconds);
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int)
 {
     synth.prepare(sampleRate);
+    synth.setSettings(getDryVoiceSettings());
     outputGain.reset(sampleRate, 0.020);
     outputGain.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(outputGainDb->load()));
 }
@@ -39,6 +71,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             midiActivityGeneration.fetch_add(1, std::memory_order_relaxed);
     }
 
+    synth.setSettings(getDryVoiceSettings());
     synth.render(buffer, midiMessages);
     outputGain.setTargetValue(juce::Decibels::decibelsToGain(outputGainDb->load()));
 
@@ -83,7 +116,7 @@ bool PluginProcessor::isMidiEffect() const
 
 double PluginProcessor::getTailLengthSeconds() const
 {
-    return 0.030;
+    return 5.0;
 }
 
 int PluginProcessor::getNumPrograms()
@@ -113,7 +146,7 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = parameters.copyState();
     state.setProperty(parameter::schemaVersion, parameter::currentStateSchemaVersion, nullptr);
-    state.setProperty(parameter::pluginVersion, "0.1.0", nullptr);
+    state.setProperty(parameter::pluginVersion, "0.2.0", nullptr);
 
     juce::MemoryOutputStream stream(destData, false);
     state.writeToStream(stream);
@@ -155,6 +188,47 @@ std::uint32_t PluginProcessor::getMidiActivityGeneration() const noexcept
 juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParameterLayout()
 {
     return parameter::createLayout();
+}
+
+DryVoiceSettings PluginProcessor::getDryVoiceSettings() const
+{
+    const auto waveform = [](float value)
+    {
+        return static_cast<OscillatorWaveform>(juce::jlimit(0, 2, static_cast<int>(value)));
+    };
+
+    DryVoiceSettings settings;
+    settings.osc1Waveform = waveform(osc1Waveform->load());
+    settings.osc1Octave = osc1Octave->load();
+    settings.osc1Semitone = osc1Semitone->load();
+    settings.osc1FineCents = osc1FineCents->load();
+    settings.osc1PulseWidth = osc1PulseWidth->load();
+    settings.osc1LevelDb = osc1LevelDb->load();
+    settings.osc2Waveform = waveform(osc2Waveform->load());
+    settings.osc2Octave = osc2Octave->load();
+    settings.osc2Semitone = osc2Semitone->load();
+    settings.osc2FineCents = osc2FineCents->load();
+    settings.osc2PulseWidth = osc2PulseWidth->load();
+    settings.osc2LevelDb = osc2LevelDb->load();
+    settings.osc2LowFrequency = osc2LowFrequency->load() >= 0.5f;
+    settings.osc2LowFrequencyRateHz = osc2LowFrequencyRateHz->load();
+    settings.osc2HardSync = osc2HardSync->load() >= 0.5f;
+    settings.subLevelDb = subLevelDb->load();
+    settings.noiseLevelDb = noiseLevelDb->load();
+    settings.drive = drive->load();
+    settings.filterCutoffHz = filterCutoffHz->load();
+    settings.filterResonance = filterResonance->load();
+    settings.filterEnvelopeAmount = filterEnvelopeAmount->load();
+    settings.filterKeyTracking = filterKeyTracking->load();
+    settings.filterEnvelope = { filterAttackSeconds->load(),
+                                filterDecaySeconds->load(),
+                                filterSustain->load(),
+                                filterReleaseSeconds->load() };
+    settings.ampEnvelope = { ampAttackSeconds->load(),
+                             ampDecaySeconds->load(),
+                             ampSustain->load(),
+                             ampReleaseSeconds->load() };
+    return settings;
 }
 } // namespace gp2
 

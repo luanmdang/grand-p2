@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cmath>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -25,6 +26,26 @@ float getPeak(const juce::AudioBuffer<float>& buffer)
         peak = juce::jmax(peak, buffer.getMagnitude(channel, 0, buffer.getNumSamples()));
 
     return peak;
+}
+
+float getRms(const std::vector<float>& samples)
+{
+    if (samples.empty())
+        return 0.0f;
+
+    auto sum = 0.0;
+
+    for (const auto sample : samples)
+        sum += static_cast<double>(sample) * sample;
+
+    return static_cast<float>(std::sqrt(sum / static_cast<double>(samples.size())));
+}
+
+void setParameter(gp2::PluginProcessor& processor, const char* id, float value)
+{
+    auto* parameter = processor.getParameters().getParameter(id);
+    require(parameter != nullptr, "Parameter is missing");
+    parameter->setValueNotifyingHost(parameter->convertTo0to1(value));
 }
 
 void render(gp2::PluginProcessor& processor,
@@ -76,6 +97,14 @@ void testParameterLayout()
                                          gp2::parameter::outputGainDb)->getDefaultValue(),
                                      parameter->convertTo0to1(-18.0f)),
             "Output gain default changed");
+    require(static_cast<juce::AudioProcessor&>(processor).getParameters().size() == 31,
+            "M1 parameter inventory changed unexpectedly");
+    require(processor.getParameters().getParameter(gp2::parameter::osc1Waveform) != nullptr,
+            "Oscillator 1 waveform parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::filterCutoffHz) != nullptr,
+            "Filter cutoff parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::ampReleaseSeconds) != nullptr,
+            "Amplifier release parameter is missing");
 }
 
 void testStateRoundTripAndRejection()
@@ -160,11 +189,79 @@ void testAudioRendering()
             juce::AudioBuffer<float> finalBuffer(2, blockSize);
             processor.processBlock(finalBuffer, noteOff);
             juce::MidiBuffer emptyMidi;
-            render(processor, blockSize, static_cast<int>(sampleRate * 0.12), emptyMidi);
+            render(processor, blockSize, static_cast<int>(sampleRate * 0.6), emptyMidi);
             processor.processBlock(finalBuffer, emptyMidi);
             require(getPeak(finalBuffer) < 0.0001f, "Note release did not decay to silence");
         }
     }
+}
+
+void testDryVoiceControls()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+
+    const auto renderVoice = [](int waveform, float cutoffHz)
+    {
+        gp2::PluginProcessor processor;
+        processor.prepareToPlay(sampleRate, blockSize);
+        setParameter(processor, gp2::parameter::outputGainDb, 0.0f);
+        setParameter(processor, gp2::parameter::osc1Waveform, static_cast<float>(waveform));
+        setParameter(processor, gp2::parameter::osc1LevelDb, -3.0f);
+        setParameter(processor, gp2::parameter::filterCutoffHz, cutoffHz);
+        setParameter(processor, gp2::parameter::filterEnvelopeAmount, 0.0f);
+        setParameter(processor, gp2::parameter::filterKeyTracking, 0.0f);
+        setParameter(processor, gp2::parameter::ampAttackSeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampDecaySeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampSustain, 1.0f);
+
+        juce::MidiBuffer noteOn;
+        noteOn.addEvent(juce::MidiMessage::noteOn(1, 81, 1.0f), 0);
+        std::vector<float> samples;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.2), noteOn, &samples);
+        return samples;
+    };
+
+    const auto triangle = renderVoice(0, 12000.0f);
+    const auto saw = renderVoice(1, 12000.0f);
+    const auto pulse = renderVoice(2, 12000.0f);
+
+    auto triangleSawDifference = 0.0;
+    auto sawPulseDifference = 0.0;
+
+    for (size_t index = 0; index < triangle.size(); ++index)
+    {
+        triangleSawDifference += std::abs(triangle[index] - saw[index]);
+        sawPulseDifference += std::abs(saw[index] - pulse[index]);
+    }
+
+    require(triangleSawDifference > 1.0, "Triangle and saw waveforms are indistinguishable");
+    require(sawPulseDifference > 1.0, "Saw and pulse waveforms are indistinguishable");
+
+    const auto openFilter = renderVoice(1, 12000.0f);
+    const auto closedFilter = renderVoice(1, 180.0f);
+    require(getRms(openFilter) > getRms(closedFilter) * 1.3f,
+            "Low-pass cutoff does not attenuate a high note");
+
+    gp2::PluginProcessor processor;
+    processor.prepareToPlay(sampleRate, blockSize);
+    setParameter(processor, gp2::parameter::osc1Waveform, 2.0f);
+    setParameter(processor, gp2::parameter::osc1PulseWidth, 0.95f);
+    setParameter(processor, gp2::parameter::osc2LevelDb, 0.0f);
+    setParameter(processor, gp2::parameter::osc2HardSync, 1.0f);
+    setParameter(processor, gp2::parameter::subLevelDb, 0.0f);
+    setParameter(processor, gp2::parameter::noiseLevelDb, 0.0f);
+    setParameter(processor, gp2::parameter::drive, 4.0f);
+    setParameter(processor, gp2::parameter::filterCutoffHz, 20000.0f);
+    setParameter(processor, gp2::parameter::filterResonance, 0.95f);
+
+    juce::MidiBuffer noteOn;
+    noteOn.addEvent(juce::MidiMessage::noteOn(1, 108, 1.0f), 0);
+    std::vector<float> extremeSamples;
+    render(processor, blockSize, static_cast<int>(sampleRate * 0.15), noteOn, &extremeSamples);
+
+    for (const auto sample : extremeSamples)
+        require(std::isfinite(sample), "Extreme dry-voice settings rendered non-finite audio");
 }
 
 void testGainAutomation()
@@ -195,17 +292,30 @@ void testGainAutomation()
     const auto differenceDb = juce::Decibels::gainToDecibels(lowerPeak / lowPeak);
     require(std::abs(differenceDb + 6.0f) < 0.75f, "Gain automation is not approximately 6 dB");
 }
+
+void testEditorConstruction()
+{
+    gp2::PluginProcessor processor;
+    std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorAndMakeActive());
+    require(editor != nullptr, "Editor construction returned null");
+    require(editor->getWidth() >= 1020 && editor->getHeight() >= 560,
+            "Editor does not honour its minimum usable dimensions");
+    processor.editorBeingDeleted(editor.get());
+    editor.reset();
+}
 } // namespace
 
 int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     using Test = std::pair<const char*, void (*)()>;
-    const std::array<Test, 4> tests {
+    const std::array<Test, 6> tests {
         Test { "Parameter layout", &testParameterLayout },
         Test { "State round trip", &testStateRoundTripAndRejection },
         Test { "Audio rendering", &testAudioRendering },
+        Test { "Dry voice controls", &testDryVoiceControls },
         Test { "Gain automation", &testGainAutomation },
+        Test { "Editor construction", &testEditorConstruction },
     };
 
     try

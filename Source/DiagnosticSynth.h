@@ -1,17 +1,56 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_dsp/juce_dsp.h>
 
 namespace gp2
 {
-class DiagnosticSineSound final : public juce::SynthesiserSound
+enum class OscillatorWaveform : int
+{
+    triangle,
+    saw,
+    pulse
+};
+
+struct DryVoiceSettings
+{
+    OscillatorWaveform osc1Waveform = OscillatorWaveform::saw;
+    float osc1Octave = 0.0f;
+    float osc1Semitone = 0.0f;
+    float osc1FineCents = 0.0f;
+    float osc1PulseWidth = 0.5f;
+    float osc1LevelDb = -8.0f;
+
+    OscillatorWaveform osc2Waveform = OscillatorWaveform::saw;
+    float osc2Octave = 0.0f;
+    float osc2Semitone = 0.0f;
+    float osc2FineCents = 0.0f;
+    float osc2PulseWidth = 0.5f;
+    float osc2LevelDb = -60.0f;
+    bool osc2LowFrequency = false;
+    float osc2LowFrequencyRateHz = 2.0f;
+    bool osc2HardSync = false;
+
+    float subLevelDb = -60.0f;
+    float noiseLevelDb = -60.0f;
+    float drive = 1.0f;
+
+    float filterCutoffHz = 6500.0f;
+    float filterResonance = 0.05f;
+    float filterEnvelopeAmount = 0.35f;
+    float filterKeyTracking = 0.5f;
+    juce::ADSR::Parameters filterEnvelope { 0.02f, 0.18f, 0.0f, 0.25f };
+    juce::ADSR::Parameters ampEnvelope { 0.01f, 0.12f, 0.8f, 0.3f };
+};
+
+class MonophonicSound final : public juce::SynthesiserSound
 {
 public:
     bool appliesToNote(int) override { return true; }
     bool appliesToChannel(int) override { return true; }
 };
 
-class DiagnosticSineVoice final : public juce::SynthesiserVoice
+class MonophonicVoice final : public juce::SynthesiserVoice
 {
 public:
     bool canPlaySound(juce::SynthesiserSound* sound) override;
@@ -25,27 +64,53 @@ public:
     void renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
                          int startSample,
                          int numSamples) override;
+    void setCurrentPlaybackSampleRate(double newRate) override;
+
+    void setSettings(const DryVoiceSettings& newSettings);
 
 private:
-    void updateAngleDelta();
+    class Oscillator
+    {
+    public:
+        bool advance(double frequencyHz,
+                     double sampleRate,
+                     OscillatorWaveform waveform,
+                     float pulseWidth,
+                     float& sample) noexcept;
+        void reset() noexcept { phase = 0.0; }
+        double getPhase() const noexcept { return phase; }
 
-    juce::ADSR envelope;
-    double currentAngle = 0.0;
-    double angleDelta = 0.0;
+    private:
+        double phase = 0.0;
+    };
+
+    void updateEnvelopeParameters();
+    double getOscillatorFrequency(float octave, float semitone, float fineCents) const;
+    float nextNoise() noexcept;
+
+    DryVoiceSettings settings;
+    juce::ADSR ampEnvelope;
+    juce::ADSR filterEnvelope;
+    juce::dsp::StateVariableTPTFilter<float> lowPassFilter;
+    Oscillator oscillator1;
+    Oscillator oscillator2;
     float noteLevel = 0.0f;
     int midiNote = 69;
     int pitchWheel = 8192;
+    std::uint32_t noiseState = 0x4c55534bu;
 };
 
-class DiagnosticSynth
+class MonophonicSynth
 {
 public:
-    DiagnosticSynth();
+    MonophonicSynth();
 
     void prepare(double sampleRate);
+    void setSettings(const DryVoiceSettings& settings);
     void render(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi);
 
 private:
     juce::Synthesiser synth;
+    MonophonicVoice* voice = nullptr;
 };
 } // namespace gp2

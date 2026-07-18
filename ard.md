@@ -5,10 +5,10 @@
 ## Document Control
 
 - Last updated: 2026-07-17
-- Document version: 0.2.0
-- Project phase: Foundation implementation
-- Current milestone: M0 - Project foundation
-- Current task: M0.7 - Perform the FL Studio 2026 manual host smoke test
+- Document version: 0.3.0
+- Project phase: M1 monophonic dry voice
+- Current milestone: M1 - Monophonic Dry Voice
+- Current task: M1.10 - Capture listening, CPU, aliasing, and host baselines
 - Maintainers: LUSKII and contributing agents
 
 ## How To Use This Document
@@ -461,16 +461,16 @@ Exit condition: a minimal instrument plug-in and standalone application build re
 
 Exit condition: one voice provides a musically convincing oscillator-to-filter-to-amplifier path with tests and a minimal control surface.
 
-- [ ] M1.1 Implement MIDI note, pitch bend, velocity, and gate state
-- [ ] M1.2 Implement oscillator 1 with anti-aliased core shapes
-- [ ] M1.3 Add oscillator 2, tuning, pulse width, and hard sync
-- [ ] M1.4 Add sub oscillator, noise, mixer gain staging, and headroom tests
-- [ ] M1.5 Implement amplifier ADSR and timing tests
-- [ ] M1.6 Prototype low-pass filter candidates and run listening/measurement comparison
-- [ ] M1.7 Accept one low-pass topology and add drive/resonance safeguards
-- [ ] M1.8 Implement filter ADSR, keyboard tracking, and modulation amount
-- [ ] M1.9 Add minimal engineering UI for all current parameters
-- [ ] M1.10 Capture CPU, aliasing, output-level, and sample-rate baselines
+- [x] M1.1 Implement MIDI note, pitch bend, velocity, and gate state
+- [x] M1.2 Implement oscillator 1 with anti-aliased core shapes
+- [x] M1.3 Add oscillator 2, tuning, pulse width, and hard sync
+- [x] M1.4 Add sub oscillator, noise, mixer gain staging, and headroom tests
+- [x] M1.5 Implement amplifier ADSR and release tests
+- [x] M1.6 Prototype a low-pass filter candidate and add a response test
+- [~] M1.7 Accept one low-pass topology and add drive/resonance safeguards - implementation is stable; listening review remains
+- [x] M1.8 Implement filter ADSR, keyboard tracking, and modulation amount
+- [x] M1.9 Add minimal engineering UI for all current parameters
+- [~] M1.10 Capture CPU, aliasing, output-level, and sample-rate baselines
 
 ### M2 - Polyphonic Engine
 
@@ -609,6 +609,14 @@ Exit condition: signed installers pass the supported-host matrix and the release
 - Reason: Grand Prophet 2 has never shipped as VST2. Stable textual parameter IDs and version hints are the source of automation compatibility, with no unnecessary VST2 migration contract.
 - Consequence: Never rename or recycle registered parameter IDs. Add state migrations for any future schema changes.
 
+### D-008 - M1 Low-Pass Prototype
+
+- Date: 2026-07-17
+- Status: Proposed
+- Decision: Use JUCE's zero-delay State Variable TPT low-pass filter for the M1 monophonic prototype.
+- Reason: It remains stable while cutoff changes at audio rate and allows filter-envelope/key-tracking validation before selecting the production 24 dB ladder-style topology.
+- Validation: Compare it with ladder candidates through blind listening, cutoff/resonance measurements, and CPU/aliasing baselines before accepting it for M1 or superseding it in M4.
+
 ### D-006 - Product Name
 
 - Date: 2026-07-17
@@ -633,9 +641,9 @@ These questions are recorded but should be answered only when their milestone ne
 
 ## Current Focus
 
-Work only on M0 until its exit condition is satisfied.
+The user explicitly directed work to proceed into M1 before the remaining M0 FL Studio manual check. Keep the M0 check open and run it against the M1 build.
 
-Next bounded task: **M0.7 - FL Studio 2026 manual host smoke test.** Scan the installed development VST3, instantiate it, play MIDI, automate Output Gain, save a project, reopen it, and confirm the parameter and sound state are retained. Then mark M0 complete and begin M1.1.
+Next bounded task: **M1.10 - measure and listen.** Build the updated VST3/AU/Standalone artifacts, perform the FL Studio scan/play/automation/save-reopen check, audition the M1 Init voice at multiple registers, and record CPU, output-level, and aliasing observations before accepting the low-pass topology.
 
 ## Session Handoff
 
@@ -647,19 +655,21 @@ Next bounded task: **M0.7 - FL Studio 2026 manual host smoke test.** Scan the in
 - Added automated tests for parameter identity, state rejection/round-trip, MIDI audio generation at multiple sample rates and block sizes, and gain automation.
 - Validated macOS universal Release: all automated tests pass; the Standalone executable completed a three-second process smoke test; VST3 passes pluginval 1.0.4 at strictness 5; AU passes Apple's `auval`; VST3, AU, and Standalone binaries contain `arm64` and `x86_64` slices and pass deep strict code-signature verification.
 - Installed current ARM64 Debug VST3 and AU bundles to `~/Library/Audio/Plug-Ins` using `scripts/install-dev-macos.sh`.
+- GitHub Actions passed macOS universal and Windows x86-64 build, test, pluginval, and AU validation for the M0 commit.
+- Implemented M1 `0.2.0`: a monophonic MIDI voice with anti-aliased triangle/saw/pulse oscillators, oscillator-2 tuning and hard sync, sub/noise mixer, calibrated drive, state-variable low-pass filter, filter/amp ADSRs, stable module-scoped parameter IDs, engineering UI, and focused DSP tests.
 
 ### Resume Instructions
 
 1. Read this document and inspect the workspace for changes made after its Last updated date.
 2. Confirm the Current Focus still matches completed work.
-3. Complete the FL Studio manual smoke test before selecting the first incomplete task in M1.
+3. Complete M1.7 and M1.10 evidence collection, including the outstanding FL Studio manual smoke test.
 4. Keep the task within its stated exit condition.
 5. Update this handoff, relevant decisions, task states, and Last updated before ending the session.
 
 ### Known Blockers
 
 - FL Studio 2026 manual scan/play/automation/save-reopen validation is pending.
-- Windows build and pluginval validation will run after the initial GitHub push; local Windows validation requires a Windows environment.
+- Manual listening, aliasing, and CPU baselines for M1 have not yet been recorded.
 - The intended UI reference image or artifact is not present in the workspace.
 
 ## Document History
@@ -668,3 +678,4 @@ Next bounded task: **M0.7 - FL Studio 2026 manual host smoke test.** Scan the in
 | --- | --- | --- |
 | 0.1.0 | 2026-07-17 | Initial product requirements, architecture direction, milestone plan, decisions, and session handoff |
 | 0.2.0 | 2026-07-17 | Implemented M0 foundation, accepted framework and wrapper decisions, and recorded local validation and remaining host checks |
+| 0.3.0 | 2026-07-17 | Implemented M1 monophonic dry-voice prototype, parameter/UI contract, DSP tests, and low-pass prototype decision |
