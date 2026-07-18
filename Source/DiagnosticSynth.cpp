@@ -236,10 +236,13 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
                                    + settings.filterEnvelopeCutoffReplaceAmount;
 
         const auto envelopeOctaves = filterEnvelopeAmount * filterEnvelope.getNextSample() * 5.0f;
+        const auto modWheelOctaves = settings.modWheel * settings.modWheelCutoffAmount * 5.0f;
         const auto cutoff = juce::jlimit(20.0f,
                                          static_cast<float>(getSampleRate() * 0.45),
                                          settings.filterCutoffHz
-                                             * std::pow(2.0f, envelopeOctaves + keyTrackingOctaves));
+                                             * std::pow(2.0f,
+                                                        envelopeOctaves + keyTrackingOctaves
+                                                            + modWheelOctaves));
         const auto ampSample = noteLevel * ampEnvelope.getNextSample();
         const auto outputSample = drivenSample * ampSample;
 

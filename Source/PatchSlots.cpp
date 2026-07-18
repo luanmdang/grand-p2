@@ -202,6 +202,19 @@ PatchRouteSnapshot compilePatchRouteSnapshot(
     return snapshot;
 }
 
+float compileModWheelCutoffAmount(
+    std::span<const PatchSlot, PatchSlotBank::maximumSlots> slots) noexcept
+{
+    auto amount = 0.0f;
+
+    for (const auto& slot : slots)
+        if (slot.active && slot.source == PatchPortId::modWheel
+            && slot.destination == PatchPortId::filterCutoff)
+            amount += slot.amount;
+
+    return amount;
+}
+
 AtomicPatchRouteSnapshot::AtomicPatchRouteSnapshot() noexcept
 {
     static_assert(std::atomic<std::uint64_t>::is_always_lock_free,

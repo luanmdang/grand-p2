@@ -5,10 +5,10 @@
 ## Document Control
 
 - Last updated: 2026-07-17
-- Document version: 1.0.0
+- Document version: 1.1.0
 - Project phase: M3 patch-engine design
 - Current milestone: M3 - Patch Engine
-- Current task: M3.4 - Implement global-to-voice control routing
+- Current task: M3.5 - Implement per-voice control routing
 - Maintainers: LUSKII and contributing agents
 
 ## How To Use This Document
@@ -497,7 +497,7 @@ Exit condition: 16 patch slots safely support recalled per-voice and global modu
 - [x] M3.1 Finalize port identifiers, domains, and compatibility rules
 - [x] M3.2 Implement serialized fixed patch slots
 - [x] M3.3 Implement normalled add/replace behavior
-- [ ] M3.4 Implement global-to-voice control routing
+- [x] M3.4 Implement global-to-voice control routing
 - [ ] M3.5 Implement per-voice control routing
 - [ ] M3.6 Implement selected audio-rate routes
 - [ ] M3.7 Add graph validation and unsupported-cycle rejection
@@ -672,6 +672,14 @@ Exit condition: signed installers pass the supported-host matrix and the release
 - Reason: This proves the cable model changes sound without exposing `ValueTree` or heap-backed graph state to the audio callback.
 - Consequence: The audio thread performs one atomic snapshot read per block and receives plain voice settings. The snapshot is intentionally narrow and must be generalized in M3.4/M3.5 before more routes are activated.
 
+### D-015 - M3 Global Mod-Wheel Route
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: CC1 is retained as one atomic global performance value and Mod Wheel-to-Filter Cutoff slot depths are compiled separately from the lock-free normalled-route snapshot. Every voice reads the same value at its block boundary.
+- Reason: Global performance input needs no per-voice state, and keeping the dynamic source separate avoids heap-backed graph access or a wider non-lock-free snapshot.
+- Consequence: Mod Wheel-to-Filter Cutoff is additive because this version has no existing mod-wheel normal to suppress; a `replace` slot for that route has the same audible result. Broader destination-normal replacement semantics remain deferred to M3.5/M3.7.
+
 ### D-006 - Product Name
 
 - Date: 2026-07-17
@@ -698,9 +706,9 @@ These questions are recorded but should be answered only when their milestone ne
 
 The user explicitly directed work through M2 before the remaining M0 FL Studio manual check and M1 listening evidence. Keep both checks open and run them against the current build.
 
-M3.1 through M3.3 are complete: `PatchPort` owns stable endpoint IDs, domains, rates, normalled-input modes, and explicit route allowlists. `PatchSlotBank` provides 16 strictly validated, schema-2 serialized slots with schema-1 migration. A packed runtime snapshot now drives the Filter Envelope-to-Filter Cutoff normalled add/replace route.
+M3.1 through M3.4 are complete: `PatchPort` owns stable endpoint IDs, domains, rates, normalled-input modes, and explicit route allowlists. `PatchSlotBank` provides 16 strictly validated, schema-2 serialized slots with schema-1 migration. The runtime applies normalled Filter Envelope-to-Filter Cutoff behavior and global Mod Wheel-to-Filter Cutoff broadcast routing.
 
-Next bounded task: **M3.4 - global-to-voice control routing.** Expand the snapshot to a global performance source, beginning with Mod Wheel to Filter Cutoff, while retaining the M3.3 normalled semantics.
+Next bounded task: **M3.5 - per-voice control routing.** Add a Velocity-to-Amplifier-Level route, preserving direct velocity behavior when no cable is present.
 
 ## Session Handoff
 
@@ -721,12 +729,13 @@ Next bounded task: **M3.4 - global-to-voice control routing.** Expand the snapsh
 - Completed M3.1: Added the production `PatchPort` registry with 15 initial stable endpoints, typed signal domains/rates/directions, normalled input modes, and an explicit allowlist covering current performance, oscillator, envelope, filter, amplifier, pan, and hard-sync routes. The test suite validates IDs, uniqueness, normalled behavior, global-to-voice broadcast, audio-rate eligibility, gate paths, unsupported routes, and direction rejection.
 - Completed M3.2: Added 16 fixed `PatchSlot` records to schema 2 state, with textual port identities, bipolar amount, add/replace-normal mode, strict state validation, and schema 1 migration to empty slots. This is intentionally not yet read by DSP.
 - Completed M3.3: Added a lock-free packed patch-route snapshot. Filter Envelope-to-Filter Cutoff now renders as an additive or replace-normal cable, with no audio-thread access to serialized state and focused audible behavior tests.
+- Completed M3.4: Added global CC1 tracking and an atomic Mod Wheel-to-Filter Cutoff depth. The route broadcasts to active voices and has focused rendering coverage.
 
 ### Resume Instructions
 
 1. Read this document and inspect the workspace for changes made after its Last updated date.
 2. Confirm the Current Focus still matches completed work.
-3. Begin M3.4 by extending the runtime snapshot to Mod Wheel-to-Filter Cutoff global-to-voice control. Retain the current normalled behavior, do not add cable UI or audio-rate routing yet, then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
+3. Begin M3.5 by adding Velocity-to-Amplifier-Level per-voice control routing without changing the no-cable velocity response. Do not add cable UI or audio-rate routing yet, then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
 4. Keep the task within its stated exit condition.
 5. Update this handoff, relevant decisions, task states, and Last updated before ending the session.
 
@@ -750,3 +759,4 @@ Next bounded task: **M3.4 - global-to-voice control routing.** Expand the snapsh
 | 0.8.0 | 2026-07-17 | Completed M3.1 stable patch-port registry, explicit compatibility policy, normalled-input contract, and tests |
 | 0.9.0 | 2026-07-17 | Completed M3.2 fixed serialized patch slots, schema 2 migration, validation, and state tests |
 | 1.0.0 | 2026-07-17 | Completed M3.3 lock-free runtime snapshot and audible normalled Filter Envelope-to-Filter Cutoff route |
+| 1.1.0 | 2026-07-17 | Completed M3.4 global Mod Wheel-to-Filter Cutoff broadcast routing and tests |

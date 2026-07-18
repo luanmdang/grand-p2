@@ -212,6 +212,49 @@ void testPatchNormalledFilterRoute()
             "Replace patch did not suppress the normalled filter-envelope route");
 }
 
+void testGlobalModWheelPatchRoute()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+    const auto renderModWheel = [](bool enablePatch)
+    {
+        gp2::PluginProcessor processor;
+        processor.prepareToPlay(sampleRate, blockSize);
+        setParameter(processor, gp2::parameter::outputGainDb, 0.0f);
+        setParameter(processor, gp2::parameter::osc1Waveform, 1.0f);
+        setParameter(processor, gp2::parameter::osc1LevelDb, -3.0f);
+        setParameter(processor, gp2::parameter::filterCutoffHz, 180.0f);
+        setParameter(processor, gp2::parameter::filterResonance, 0.0f);
+        setParameter(processor, gp2::parameter::filterKeyTracking, 0.0f);
+        setParameter(processor, gp2::parameter::filterEnvelopeAmount, 0.0f);
+        setParameter(processor, gp2::parameter::ampAttackSeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampDecaySeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampSustain, 1.0f);
+
+        if (enablePatch)
+        {
+            const gp2::PatchSlot patch { true,
+                                         gp2::PatchPortId::modWheel,
+                                         gp2::PatchPortId::filterCutoff,
+                                         1.0f,
+                                         gp2::PatchConnectionMode::additive };
+            require(processor.setPatchSlot(1, patch), "Mod-wheel patch route was rejected");
+        }
+
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 127), 0);
+        midi.addEvent(juce::MidiMessage::noteOn(1, 81, 1.0f), 0);
+        std::vector<float> samples;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.16), midi, &samples);
+        return getRms(samples);
+    };
+
+    const auto noPatch = renderModWheel(false);
+    const auto routed = renderModWheel(true);
+    require(routed > noPatch * 1.3f,
+            "Global mod-wheel patch did not broadcast to the active voice filter");
+}
+
 void testStateRoundTripAndRejection()
 {
     gp2::PluginProcessor source;
@@ -654,10 +697,11 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     using Test = std::pair<const char*, void (*)()>;
-    const std::array<Test, 11> tests {
+    const std::array<Test, 12> tests {
         Test { "Parameter layout", &testParameterLayout },
         Test { "Patch-port contract", &testPatchPortContract },
         Test { "Patch normalled filter route", &testPatchNormalledFilterRoute },
+        Test { "Global mod-wheel patch route", &testGlobalModWheelPatchRoute },
         Test { "State round trip", &testStateRoundTripAndRejection },
         Test { "Audio rendering", &testAudioRendering },
         Test { "Dry voice controls", &testDryVoiceControls },

@@ -72,8 +72,14 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     for (const auto metadata : midiMessages)
     {
-        if (metadata.getMessage().isNoteOnOrOff())
+        const auto& message = metadata.getMessage();
+
+        if (message.isNoteOnOrOff())
             midiActivityGeneration.fetch_add(1, std::memory_order_relaxed);
+
+        if (message.isController() && message.getControllerNumber() == 1)
+            modWheel.store(static_cast<float>(message.getControllerValue()) / 127.0f,
+                           std::memory_order_relaxed);
     }
 
     synth.setSettings(getDryVoiceSettings());
@@ -151,7 +157,7 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = parameters.copyState();
     state.setProperty(parameter::schemaVersion, parameter::currentStateSchemaVersion, nullptr);
-    state.setProperty(parameter::pluginVersion, "0.7.0", nullptr);
+    state.setProperty(parameter::pluginVersion, "0.8.0", nullptr);
     const auto existingPatchSlots = state.getChildWithName(parameter::patchSlots);
 
     if (existingPatchSlots.isValid())
@@ -220,6 +226,8 @@ bool PluginProcessor::setPatchSlot(int index, const PatchSlot& slot) noexcept
 void PluginProcessor::publishPatchRouteSnapshot() noexcept
 {
     patchRouteSnapshot.publish(compilePatchRouteSnapshot(patchSlots.getSlots()));
+    modWheelCutoffAmount.store(compileModWheelCutoffAmount(patchSlots.getSlots()),
+                               std::memory_order_release);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParameterLayout()
@@ -259,6 +267,8 @@ DryVoiceSettings PluginProcessor::getDryVoiceSettings() const
     const auto patchSnapshot = patchRouteSnapshot.load();
     settings.filterEnvelopeCutoffAdditiveAmount = patchSnapshot.filterEnvelopeCutoffAdditiveAmount;
     settings.filterEnvelopeCutoffReplaceAmount = patchSnapshot.filterEnvelopeCutoffReplaceAmount;
+    settings.modWheel = modWheel.load(std::memory_order_relaxed);
+    settings.modWheelCutoffAmount = modWheelCutoffAmount.load(std::memory_order_acquire);
     settings.filterKeyTracking = filterKeyTracking->load();
     settings.filterEnvelope = { filterAttackSeconds->load(),
                                 filterDecaySeconds->load(),

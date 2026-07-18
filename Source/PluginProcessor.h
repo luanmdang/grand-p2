@@ -51,6 +51,8 @@ private:
     PolyphonicSynth synth;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outputGain;
     std::atomic<std::uint32_t> midiActivityGeneration { 0 };
+    std::atomic<float> modWheel { 0.0f };
+    std::atomic<float> modWheelCutoffAmount { 0.0f };
 
     std::atomic<float>* outputGainDb = nullptr;
     std::atomic<float>* osc1Waveform = nullptr;
