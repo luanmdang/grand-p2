@@ -38,7 +38,7 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
     midiStatusLabel.setColour(juce::Label::textColourId, textSecondary);
     addAndMakeVisible(midiStatusLabel);
 
-    versionLabel.setText("v0.2.0  /  M1 ENGINEERING BUILD", juce::dontSendNotification);
+    versionLabel.setText("v0.3.0  /  SIX-VOICE ENGINEERING BUILD", juce::dontSendNotification);
     versionLabel.setFont(juce::FontOptions { 10.0f });
     versionLabel.setColour(juce::Label::textColourId, textSecondary);
     versionLabel.setJustificationType(juce::Justification::right);
@@ -90,6 +90,8 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
     addRotaryControl(parameter::noiseLevelDb, "NOISE", " dB");
     addRotaryControl(parameter::drive, "DRIVE");
     addRotaryControl(parameter::outputGainDb, "OUTPUT", " dB");
+    addRotaryControl(parameter::voicePanSpread, "PAN SPREAD");
+    addRotaryControl(parameter::voiceDriftCents, "DRIFT", " ct");
 
     addRotaryControl(parameter::filterCutoffHz, "CUTOFF", " Hz");
     addRotaryControl(parameter::filterResonance, "RESONANCE");
@@ -151,7 +153,7 @@ void PluginEditor::paint(juce::Graphics& graphics)
 
 void PluginEditor::resized()
 {
-    if (controls.size() != 27)
+    if (controls.size() != 29)
         return;
 
     auto content = getLocalBounds().reduced(18);
@@ -186,10 +188,10 @@ void PluginEditor::resized()
     osc2HardSync.setBounds(osc2TopRow);
     layoutModule(osc2Bounds, 5, 6);
 
-    layoutModule(moduleBounds(2, 0).reduced(10).withTrimmedTop(24), 11, 4);
-    layoutModule(moduleBounds(0, 1).reduced(10).withTrimmedTop(24), 15, 4);
-    layoutModule(moduleBounds(1, 1).reduced(10).withTrimmedTop(24), 19, 4);
-    layoutModule(moduleBounds(2, 1).reduced(10).withTrimmedTop(24), 23, 4);
+    layoutModule(moduleBounds(2, 0).reduced(10).withTrimmedTop(24), 11, 6);
+    layoutModule(moduleBounds(0, 1).reduced(10).withTrimmedTop(24), 17, 4);
+    layoutModule(moduleBounds(1, 1).reduced(10).withTrimmedTop(24), 21, 4);
+    layoutModule(moduleBounds(2, 1).reduced(10).withTrimmedTop(24), 25, 4);
 }
 
 void PluginEditor::addRotaryControl(const char* parameterId, const char* label, const char* suffix)

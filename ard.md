@@ -5,10 +5,10 @@
 ## Document Control
 
 - Last updated: 2026-07-17
-- Document version: 0.3.0
-- Project phase: M1 monophonic dry voice
-- Current milestone: M1 - Monophonic Dry Voice
-- Current task: M1.10 - Capture listening, CPU, aliasing, and host baselines
+- Document version: 0.4.0
+- Project phase: M2 polyphonic engine
+- Current milestone: M2 - Polyphonic Engine
+- Current task: M2.3 - Add mono, legato, glide, and unison modes
 - Maintainers: LUSKII and contributing agents
 
 ## How To Use This Document
@@ -476,11 +476,11 @@ Exit condition: one voice provides a musically convincing oscillator-to-filter-t
 
 Exit condition: six voices play reliably with predictable allocation, unison behavior, deterministic variation, and acceptable CPU usage.
 
-- [ ] M2.1 Separate reusable voice DSP from voice allocation
-- [ ] M2.2 Implement six-voice allocation and note stealing
+- [x] M2.1 Separate reusable voice DSP from voice allocation
+- [x] M2.2 Implement six-voice allocation and note stealing
 - [ ] M2.3 Add mono, legato, glide, and unison modes
-- [ ] M2.4 Add voice pan spread and deterministic drift
-- [ ] M2.5 Test sustain, repeated notes, overlapping notes, and rapid MIDI
+- [x] M2.4 Add voice pan spread and deterministic drift
+- [~] M2.5 Test sustain, repeated notes, overlapping notes, and rapid MIDI - chord, stealing, and release tests added; sustain/repeated/rapid MIDI remain
 - [ ] M2.6 Measure and optimize the defined stress preset
 
 ### M3 - Patch Engine
@@ -617,6 +617,14 @@ Exit condition: signed installers pass the supported-host matrix and the release
 - Reason: It remains stable while cutoff changes at audio rate and allows filter-envelope/key-tracking validation before selecting the production 24 dB ladder-style topology.
 - Validation: Compare it with ladder candidates through blind listening, cutoff/resonance measurements, and CPU/aliasing baselines before accepting it for M1 or superseding it in M4.
 
+### D-009 - Six-Voice Deterministic Variation
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: The M2 engine uses six reusable voice instances allocated by JUCE's synthesiser, with deterministic per-note/per-voice drift and pan spread.
+- Reason: This adds width and analog variation while remaining reproducible in DAW sessions and avoiding audio-thread allocation.
+- Consequence: Drift is seeded from the voice index and MIDI note, not wall-clock randomness. Mono/legato/glide and unison require an explicit allocation layer in M2.3 rather than changing this deterministic contract.
+
 ### D-006 - Product Name
 
 - Date: 2026-07-17
@@ -641,9 +649,9 @@ These questions are recorded but should be answered only when their milestone ne
 
 ## Current Focus
 
-The user explicitly directed work to proceed into M1 before the remaining M0 FL Studio manual check. Keep the M0 check open and run it against the M1 build.
+The user explicitly directed work to proceed into M2 before the remaining M0 FL Studio manual check and M1 listening evidence. Keep both checks open and run them against the current build.
 
-Next bounded task: **M1.10 - measure and listen.** Build the updated VST3/AU/Standalone artifacts, perform the FL Studio scan/play/automation/save-reopen check, audition the M1 Init voice at multiple registers, and record CPU, output-level, and aliasing observations before accepting the low-pass topology.
+Next bounded task: **M2.3 - allocation modes.** Add an explicit allocation layer for mono, legato, glide, and unison without breaking existing parameter/state identities or six-voice polyphonic behavior.
 
 ## Session Handoff
 
@@ -657,12 +665,13 @@ Next bounded task: **M1.10 - measure and listen.** Build the updated VST3/AU/Sta
 - Installed current ARM64 Debug VST3 and AU bundles to `~/Library/Audio/Plug-Ins` using `scripts/install-dev-macos.sh`.
 - GitHub Actions passed macOS universal and Windows x86-64 build, test, pluginval, and AU validation for the M0 commit.
 - Implemented M1 `0.2.0`: a monophonic MIDI voice with anti-aliased triangle/saw/pulse oscillators, oscillator-2 tuning and hard sync, sub/noise mixer, calibrated drive, state-variable low-pass filter, filter/amp ADSRs, stable module-scoped parameter IDs, engineering UI, and focused DSP tests.
+- Implemented M2 `0.3.0` initial increment: six concurrently allocated voices, note stealing, deterministic per-voice drift, pan spread, UI controls, and chord/stealing/release tests.
 
 ### Resume Instructions
 
 1. Read this document and inspect the workspace for changes made after its Last updated date.
 2. Confirm the Current Focus still matches completed work.
-3. Complete M1.7 and M1.10 evidence collection, including the outstanding FL Studio manual smoke test.
+3. Complete M2.3 without changing prior parameter IDs, then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
 4. Keep the task within its stated exit condition.
 5. Update this handoff, relevant decisions, task states, and Last updated before ending the session.
 
@@ -679,3 +688,4 @@ Next bounded task: **M1.10 - measure and listen.** Build the updated VST3/AU/Sta
 | 0.1.0 | 2026-07-17 | Initial product requirements, architecture direction, milestone plan, decisions, and session handoff |
 | 0.2.0 | 2026-07-17 | Implemented M0 foundation, accepted framework and wrapper decisions, and recorded local validation and remaining host checks |
 | 0.3.0 | 2026-07-17 | Implemented M1 monophonic dry-voice prototype, parameter/UI contract, DSP tests, and low-pass prototype decision |
+| 0.4.0 | 2026-07-17 | Implemented initial M2 six-voice allocation, deterministic variation, pan spread, and allocation tests |

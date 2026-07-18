@@ -40,6 +40,8 @@ PluginProcessor::PluginProcessor()
     ampDecaySeconds = raw(parameter::ampDecaySeconds);
     ampSustain = raw(parameter::ampSustain);
     ampReleaseSeconds = raw(parameter::ampReleaseSeconds);
+    voicePanSpread = raw(parameter::voicePanSpread);
+    voiceDriftCents = raw(parameter::voiceDriftCents);
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int)
@@ -146,7 +148,7 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = parameters.copyState();
     state.setProperty(parameter::schemaVersion, parameter::currentStateSchemaVersion, nullptr);
-    state.setProperty(parameter::pluginVersion, "0.2.0", nullptr);
+    state.setProperty(parameter::pluginVersion, "0.3.0", nullptr);
 
     juce::MemoryOutputStream stream(destData, false);
     state.writeToStream(stream);
@@ -228,6 +230,8 @@ DryVoiceSettings PluginProcessor::getDryVoiceSettings() const
                              ampDecaySeconds->load(),
                              ampSustain->load(),
                              ampReleaseSeconds->load() };
+    settings.voicePanSpread = voicePanSpread->load();
+    settings.voiceDriftCents = voiceDriftCents->load();
     return settings;
 }
 } // namespace gp2

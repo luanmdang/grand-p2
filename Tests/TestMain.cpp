@@ -97,7 +97,7 @@ void testParameterLayout()
                                          gp2::parameter::outputGainDb)->getDefaultValue(),
                                      parameter->convertTo0to1(-18.0f)),
             "Output gain default changed");
-    require(static_cast<juce::AudioProcessor&>(processor).getParameters().size() == 31,
+    require(static_cast<juce::AudioProcessor&>(processor).getParameters().size() == 33,
             "M1 parameter inventory changed unexpectedly");
     require(processor.getParameters().getParameter(gp2::parameter::osc1Waveform) != nullptr,
             "Oscillator 1 waveform parameter is missing");
@@ -105,6 +105,8 @@ void testParameterLayout()
             "Filter cutoff parameter is missing");
     require(processor.getParameters().getParameter(gp2::parameter::ampReleaseSeconds) != nullptr,
             "Amplifier release parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::voicePanSpread) != nullptr,
+            "Voice pan spread parameter is missing");
 }
 
 void testStateRoundTripAndRejection()
@@ -293,6 +295,48 @@ void testGainAutomation()
     require(std::abs(differenceDb + 6.0f) < 0.75f, "Gain automation is not approximately 6 dB");
 }
 
+void testPolyphonicVoiceAllocation()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+    gp2::PluginProcessor processor;
+    processor.prepareToPlay(sampleRate, blockSize);
+    setParameter(processor, gp2::parameter::outputGainDb, 0.0f);
+    setParameter(processor, gp2::parameter::osc1LevelDb, -9.0f);
+    setParameter(processor, gp2::parameter::filterEnvelopeAmount, 0.0f);
+    setParameter(processor, gp2::parameter::ampAttackSeconds, 0.001f);
+    setParameter(processor, gp2::parameter::ampDecaySeconds, 0.001f);
+    setParameter(processor, gp2::parameter::ampSustain, 1.0f);
+    setParameter(processor, gp2::parameter::voicePanSpread, 1.0f);
+    setParameter(processor, gp2::parameter::voiceDriftCents, 8.0f);
+
+    juce::MidiBuffer chord;
+    for (int note = 60; note < 66; ++note)
+        chord.addEvent(juce::MidiMessage::noteOn(1, note, 0.9f), 0);
+
+    std::vector<float> left;
+    render(processor, blockSize, static_cast<int>(sampleRate * 0.12), chord, &left);
+    require(getRms(left) > 0.02f, "Six voice chord rendered silence");
+
+    juce::MidiBuffer seventhNote;
+    seventhNote.addEvent(juce::MidiMessage::noteOn(1, 67, 0.9f), 0);
+    std::vector<float> stolenVoiceOutput;
+    render(processor, blockSize, static_cast<int>(sampleRate * 0.05), seventhNote, &stolenVoiceOutput);
+
+    for (const auto sample : stolenVoiceOutput)
+        require(std::isfinite(sample), "Voice stealing rendered non-finite audio");
+
+    juce::MidiBuffer noteOffs;
+    for (int note = 60; note <= 67; ++note)
+        noteOffs.addEvent(juce::MidiMessage::noteOff(1, note), 0);
+    juce::AudioBuffer<float> releaseBlock(2, blockSize);
+    processor.processBlock(releaseBlock, noteOffs);
+    juce::MidiBuffer emptyMidi;
+    render(processor, blockSize, static_cast<int>(sampleRate * 0.7), emptyMidi);
+    processor.processBlock(releaseBlock, emptyMidi);
+    require(getPeak(releaseBlock) < 0.0001f, "Polyphonic note releases did not decay to silence");
+}
+
 void testEditorConstruction()
 {
     gp2::PluginProcessor processor;
@@ -309,12 +353,13 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     using Test = std::pair<const char*, void (*)()>;
-    const std::array<Test, 6> tests {
+    const std::array<Test, 7> tests {
         Test { "Parameter layout", &testParameterLayout },
         Test { "State round trip", &testStateRoundTripAndRejection },
         Test { "Audio rendering", &testAudioRendering },
         Test { "Dry voice controls", &testDryVoiceControls },
         Test { "Gain automation", &testGainAutomation },
+        Test { "Polyphonic voice allocation", &testPolyphonicVoiceAllocation },
         Test { "Editor construction", &testEditorConstruction },
     };
 

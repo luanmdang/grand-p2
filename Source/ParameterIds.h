@@ -47,6 +47,9 @@ inline constexpr auto ampDecaySeconds = "amp.decaySeconds";
 inline constexpr auto ampSustain = "amp.sustain";
 inline constexpr auto ampReleaseSeconds = "amp.releaseSeconds";
 
+inline constexpr auto voicePanSpread = "voice.panSpread";
+inline constexpr auto voiceDriftCents = "voice.driftCents";
+
 inline constexpr int currentStateSchemaVersion = 1;
 inline constexpr int outputGainVersionHint = 1;
 
@@ -125,6 +128,9 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     addFloat(ampDecaySeconds, "Amplifier Decay", { 0.001f, 5.0f, 0.001f, 0.35f }, 0.12f, "s");
     addFloat(ampSustain, "Amplifier Sustain", { 0.0f, 1.0f, 0.001f }, 0.8f);
     addFloat(ampReleaseSeconds, "Amplifier Release", { 0.001f, 5.0f, 0.001f, 0.35f }, 0.3f, "s");
+
+    addFloat(voicePanSpread, "Voice Pan Spread", { 0.0f, 1.0f, 0.001f }, 0.65f);
+    addFloat(voiceDriftCents, "Voice Drift", { 0.0f, 20.0f, 0.01f }, 3.0f, "ct");
 
     return layout;
 }

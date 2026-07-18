@@ -43,7 +43,7 @@ private:
     DryVoiceSettings getDryVoiceSettings() const;
 
     juce::AudioProcessorValueTreeState parameters;
-    MonophonicSynth synth;
+    PolyphonicSynth synth;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outputGain;
     std::atomic<std::uint32_t> midiActivityGeneration { 0 };
 
@@ -78,6 +78,8 @@ private:
     std::atomic<float>* ampDecaySeconds = nullptr;
     std::atomic<float>* ampSustain = nullptr;
     std::atomic<float>* ampReleaseSeconds = nullptr;
+    std::atomic<float>* voicePanSpread = nullptr;
+    std::atomic<float>* voiceDriftCents = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

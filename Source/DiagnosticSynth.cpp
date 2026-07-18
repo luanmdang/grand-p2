@@ -86,6 +86,10 @@ bool MonophonicVoice::canPlaySound(juce::SynthesiserSound* sound)
     return dynamic_cast<MonophonicSound*>(sound) != nullptr;
 }
 
+MonophonicVoice::MonophonicVoice(int voiceIndexToUse) : voiceIndex(voiceIndexToUse)
+{
+}
+
 void MonophonicVoice::startNote(int midiNoteNumber,
                                 float velocity,
                                 juce::SynthesiserSound*,
@@ -94,7 +98,11 @@ void MonophonicVoice::startNote(int midiNoteNumber,
     midiNote = midiNoteNumber;
     pitchWheel = currentPitchWheelPosition;
     noteLevel = juce::jlimit(0.0f, 1.0f, velocity);
-    noiseState = 0x4c55534bu ^ static_cast<std::uint32_t>(midiNoteNumber * 7919);
+    noiseState = 0x4c55534bu ^ static_cast<std::uint32_t>(midiNoteNumber * 7919)
+                 ^ static_cast<std::uint32_t>(voiceIndex * 104729);
+    const auto driftSeed = noiseState * 1664525u + 1013904223u;
+    const auto normalisedDrift = static_cast<float>((driftSeed >> 8) & 0xffffu) / 65535.0f * 2.0f - 1.0f;
+    currentDriftCents = normalisedDrift * settings.voiceDriftCents;
     oscillator1.reset();
     oscillator2.reset();
     lowPassFilter.reset();
@@ -169,6 +177,12 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
     const auto keyTrackingOctaves = settings.filterKeyTracking
                                     * static_cast<float>(midiNote - 60) / 12.0f;
     const auto resonance = juce::jmap(settings.filterResonance, 1.0f, 0.12f);
+    const auto pan = juce::jlimit(-1.0f,
+                                  1.0f,
+                                  (static_cast<float>(voiceIndex) / 5.0f * 2.0f - 1.0f)
+                                      * settings.voicePanSpread);
+    const auto leftGain = std::sqrt(0.5f * (1.0f - pan));
+    const auto rightGain = std::sqrt(0.5f * (1.0f + pan));
 
     lowPassFilter.setResonance(resonance);
 
@@ -210,7 +224,8 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
         for (int channel = 0; channel < outputBuffer.getNumChannels(); ++channel)
         {
             const auto filteredSample = lowPassFilter.processSample(channel, outputSample);
-            outputBuffer.addSample(channel, startSample + sampleOffset, filteredSample);
+            const auto panGain = channel == 0 ? leftGain : rightGain;
+            outputBuffer.addSample(channel, startSample + sampleOffset, filteredSample * panGain);
         }
     }
 
@@ -231,7 +246,7 @@ double MonophonicVoice::getOscillatorFrequency(float octave, float semitone, flo
 {
     const auto pitchWheelSemitones = (static_cast<double>(pitchWheel) - 8192.0) / 8192.0 * 2.0;
     const auto midiPitch = static_cast<double>(midiNote) + pitchWheelSemitones + octave * 12.0
-                           + semitone + fineCents / 100.0;
+                           + semitone + fineCents / 100.0 + currentDriftCents / 100.0;
     return 440.0 * std::pow(2.0, (midiPitch - 69.0) / 12.0);
 }
 
@@ -245,25 +260,31 @@ float MonophonicVoice::nextNoise() noexcept
            - 1.0f;
 }
 
-MonophonicSynth::MonophonicSynth()
+PolyphonicSynth::PolyphonicSynth()
 {
     synth.setNoteStealingEnabled(true);
-    voice = new MonophonicVoice();
-    synth.addVoice(voice);
+
+    for (int index = 0; index < static_cast<int>(voices.size()); ++index)
+    {
+        voices[static_cast<size_t>(index)] = new MonophonicVoice(index);
+        synth.addVoice(voices[static_cast<size_t>(index)]);
+    }
+
     synth.addSound(new MonophonicSound());
 }
 
-void MonophonicSynth::prepare(double sampleRate)
+void PolyphonicSynth::prepare(double sampleRate)
 {
     synth.setCurrentPlaybackSampleRate(sampleRate);
 }
 
-void MonophonicSynth::setSettings(const DryVoiceSettings& settings)
+void PolyphonicSynth::setSettings(const DryVoiceSettings& settings)
 {
-    voice->setSettings(settings);
+    for (auto* voice : voices)
+        voice->setSettings(settings);
 }
 
-void MonophonicSynth::render(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi)
+void PolyphonicSynth::render(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi)
 {
     synth.renderNextBlock(audio, midi, 0, audio.getNumSamples());
 }

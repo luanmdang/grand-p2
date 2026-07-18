@@ -1,6 +1,6 @@
 # Grand Prophet 2
 
-Grand Prophet 2 by LUSKII is a polyphonic semi-modular analog-modelled synthesizer in active development. The current `0.2.0` build is the M1 monophonic dry-voice prototype: two anti-aliased oscillators, sync, sub/noise mixer, drive, low-pass filter, and amplifier/filter envelopes. It is not yet the production polyphonic or semi-modular engine.
+Grand Prophet 2 by LUSKII is a polyphonic semi-modular analog-modelled synthesizer in active development. The current `0.3.0` build adds a six-voice dry engine with deterministic voice drift and stereo pan spread to the M1 oscillators, mixer, drive, low-pass filter, and envelopes. Mono/legato/glide, unison, patching, effects, presets, and the production UI are still in development.
 
 ## Requirements
 
@@ -48,7 +48,7 @@ The build defaults to not copying plug-ins into system folders. The script is in
 
 ## Current Validation
 
-- `GrandProphet2Tests` checks parameter stability, state round-trip/rejection, waveform distinction, low-pass response, extreme-setting finite output, envelope release, and smoothed gain behavior.
+- `GrandProphet2Tests` checks parameter stability, state round-trip/rejection, waveform distinction, low-pass response, extreme-setting finite output, envelope release, smoothed gain behavior, and six-voice chord/stealing/release behavior.
 - CI validates VST3 with pluginval 1.0.4 and AU with `auval` on macOS.
 - M0 manual validation is FL Studio 2026: scan VST3, play notes, automate gain, save, and reopen the project.
 

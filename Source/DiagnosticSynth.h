@@ -3,6 +3,8 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 
+#include <array>
+
 namespace gp2
 {
 enum class OscillatorWaveform : int
@@ -41,6 +43,8 @@ struct DryVoiceSettings
     float filterKeyTracking = 0.5f;
     juce::ADSR::Parameters filterEnvelope { 0.02f, 0.18f, 0.0f, 0.25f };
     juce::ADSR::Parameters ampEnvelope { 0.01f, 0.12f, 0.8f, 0.3f };
+    float voicePanSpread = 0.65f;
+    float voiceDriftCents = 3.0f;
 };
 
 class MonophonicSound final : public juce::SynthesiserSound
@@ -53,6 +57,8 @@ public:
 class MonophonicVoice final : public juce::SynthesiserVoice
 {
 public:
+    explicit MonophonicVoice(int voiceIndexToUse);
+
     bool canPlaySound(juce::SynthesiserSound* sound) override;
     void startNote(int midiNoteNumber,
                    float velocity,
@@ -95,15 +101,17 @@ private:
     Oscillator oscillator1;
     Oscillator oscillator2;
     float noteLevel = 0.0f;
+    float currentDriftCents = 0.0f;
     int midiNote = 69;
     int pitchWheel = 8192;
+    int voiceIndex = 0;
     std::uint32_t noiseState = 0x4c55534bu;
 };
 
-class MonophonicSynth
+class PolyphonicSynth
 {
 public:
-    MonophonicSynth();
+    PolyphonicSynth();
 
     void prepare(double sampleRate);
     void setSettings(const DryVoiceSettings& settings);
@@ -111,6 +119,6 @@ public:
 
 private:
     juce::Synthesiser synth;
-    MonophonicVoice* voice = nullptr;
+    std::array<MonophonicVoice*, 6> voices {};
 };
 } // namespace gp2
