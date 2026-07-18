@@ -135,12 +135,14 @@ void PluginEditor::paint(juce::Graphics& graphics)
         graphics.drawRoundedRectangle(bounds.reduced(0.5f), 5.0f, 1.0f);
         graphics.setColour(index < 2 ? accent : secondaryAccent);
         graphics.setFont(juce::FontOptions { 10.0f, juce::Font::bold });
-        graphics.drawText(moduleNames[static_cast<size_t>(index)],
-                          bounds.getX() + 12.0f,
-                          bounds.getY() + 9.0f,
-                          bounds.getWidth() - 24.0f,
-                          16.0f,
-                          juce::Justification::left);
+        const auto titleBounds = bounds.withTrimmedLeft(12.0f)
+                                     .withTrimmedRight(12.0f)
+                                     .withTrimmedTop(9.0f)
+                                     .withHeight(16.0f);
+        graphics.drawText(juce::String { moduleNames[static_cast<size_t>(index)] },
+                          titleBounds,
+                          juce::Justification::left,
+                          true);
     }
 
     graphics.setColour(juce::Colours::limegreen.withAlpha(0.18f + 0.82f * midiActivity));
