@@ -4,6 +4,7 @@
 
 #include <bit>
 #include <cmath>
+#include <optional>
 
 namespace gp2
 {
@@ -54,6 +55,37 @@ bool isInputModeCompatible(const PatchSlot& slot) noexcept
     return destination->inputMode != PatchInputMode::additiveOnly;
 }
 
+std::optional<PatchNode> getSourceNode(PatchPortId port) noexcept
+{
+    switch (port)
+    {
+        case PatchPortId::oscillator2Audio: return PatchNode::oscillator2;
+        case PatchPortId::filterEnvelope: return PatchNode::filterEnvelope;
+        case PatchPortId::amplifierEnvelope: return PatchNode::amplifierEnvelope;
+        case PatchPortId::notePitch:
+        case PatchPortId::velocity:
+        case PatchPortId::modWheel:
+        case PatchPortId::noteGate: return PatchNode::performance;
+        default: return std::nullopt;
+    }
+}
+
+std::optional<PatchNode> getDestinationNode(PatchPortId port) noexcept
+{
+    switch (port)
+    {
+        case PatchPortId::oscillator1Pitch:
+        case PatchPortId::oscillator1PulseWidth: return PatchNode::oscillator1;
+        case PatchPortId::oscillator2Pitch:
+        case PatchPortId::oscillator2SyncGate: return PatchNode::oscillator2;
+        case PatchPortId::filterCutoff:
+        case PatchPortId::filterResonance: return PatchNode::filter;
+        case PatchPortId::amplifierLevel:
+        case PatchPortId::voicePan: return PatchNode::amplifier;
+        default: return std::nullopt;
+    }
+}
+
 std::uint64_t packSnapshot(PatchRouteSnapshot snapshot) noexcept
 {
     const auto additive = std::bit_cast<std::uint32_t>(snapshot.filterEnvelopeCutoffAdditiveAmount);
@@ -72,6 +104,50 @@ PatchRouteSnapshot unpackSnapshot(std::uint64_t packedSnapshot) noexcept
 }
 } // namespace
 
+bool hasPatchDependencyCycle(std::span<const PatchDependencyEdge> edges) noexcept
+{
+    constexpr auto nodeCount = static_cast<size_t>(PatchNode::count);
+    std::array<std::array<bool, nodeCount>, nodeCount> adjacency {};
+
+    for (const auto edge : edges)
+    {
+        const auto source = static_cast<size_t>(edge.source);
+        const auto destination = static_cast<size_t>(edge.destination);
+
+        if (source >= nodeCount || destination >= nodeCount)
+            return true;
+
+        adjacency[source][destination] = true;
+    }
+
+    std::array<bool, nodeCount> visiting {};
+    std::array<bool, nodeCount> visited {};
+    const auto visitsCycle = [&adjacency, &visiting, &visited](auto&& self, size_t node) noexcept -> bool
+    {
+        if (visiting[node])
+            return true;
+
+        if (visited[node])
+            return false;
+
+        visiting[node] = true;
+
+        for (size_t destination = 0; destination < nodeCount; ++destination)
+            if (adjacency[node][destination] && self(self, destination))
+                return true;
+
+        visiting[node] = false;
+        visited[node] = true;
+        return false;
+    };
+
+    for (size_t node = 0; node < nodeCount; ++node)
+        if (visitsCycle(visitsCycle, node))
+            return true;
+
+    return false;
+}
+
 std::span<const PatchSlot, PatchSlotBank::maximumSlots> PatchSlotBank::getSlots() const noexcept
 {
     return slots;
@@ -79,10 +155,16 @@ std::span<const PatchSlot, PatchSlotBank::maximumSlots> PatchSlotBank::getSlots(
 
 bool PatchSlotBank::setSlot(int index, const PatchSlot& slot) noexcept
 {
-    if (index < 0 || index >= maximumSlots || ! isValid(slot))
+    if (index < 0 || index >= maximumSlots)
         return false;
 
-    slots[static_cast<size_t>(index)] = slot;
+    auto proposedSlots = slots;
+    proposedSlots[static_cast<size_t>(index)] = slot;
+
+    if (validateSlotSet(proposedSlots) != PatchSlotValidation::valid)
+        return false;
+
+    slots = proposedSlots;
     return true;
 }
 
@@ -133,6 +215,9 @@ bool PatchSlotBank::restore(const juce::ValueTree& state) noexcept
         if (! found)
             return false;
 
+    if (validateSlotSet(restoredSlots) != PatchSlotValidation::valid)
+        return false;
+
     slots = restoredSlots;
     return true;
 }
@@ -175,6 +260,34 @@ bool PatchSlotBank::isValid(const PatchSlot& slot) noexcept
 
     return validatePatchConnection(slot.source, slot.destination) == PatchConnectionValidity::valid
         && isInputModeCompatible(slot);
+}
+
+PatchSlotValidation PatchSlotBank::validateSlotSet(
+    std::span<const PatchSlot, maximumSlots> slots) noexcept
+{
+    std::array<PatchDependencyEdge, maximumSlots> edges {};
+    auto edgeCount = size_t {};
+
+    for (const auto& slot : slots)
+    {
+        if (! isValid(slot))
+            return PatchSlotValidation::invalidSlot;
+
+        if (! slot.active)
+            continue;
+
+        const auto source = getSourceNode(slot.source);
+        const auto destination = getDestinationNode(slot.destination);
+
+        if (! source.has_value() || ! destination.has_value())
+            return PatchSlotValidation::invalidSlot;
+
+        edges[edgeCount++] = { *source, *destination };
+    }
+
+    return hasPatchDependencyCycle({ edges.data(), edgeCount })
+        ? PatchSlotValidation::cycleDetected
+        : PatchSlotValidation::valid;
 }
 
 PatchRouteSnapshot compilePatchRouteSnapshot(

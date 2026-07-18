@@ -26,6 +26,33 @@ struct PatchSlot
     PatchConnectionMode mode = PatchConnectionMode::additive;
 };
 
+enum class PatchNode : std::uint8_t
+{
+    oscillator1,
+    oscillator2,
+    filter,
+    amplifier,
+    filterEnvelope,
+    amplifierEnvelope,
+    performance,
+    count
+};
+
+struct PatchDependencyEdge
+{
+    PatchNode source;
+    PatchNode destination;
+};
+
+enum class PatchSlotValidation : std::uint8_t
+{
+    valid,
+    invalidSlot,
+    cycleDetected
+};
+
+bool hasPatchDependencyCycle(std::span<const PatchDependencyEdge> edges) noexcept;
+
 class PatchSlotBank
 {
 public:
@@ -37,6 +64,8 @@ public:
     juce::ValueTree createState() const;
 
     static bool isValid(const PatchSlot& slot) noexcept;
+    static PatchSlotValidation validateSlotSet(
+        std::span<const PatchSlot, maximumSlots> slots) noexcept;
 
 private:
     std::array<PatchSlot, maximumSlots> slots {};

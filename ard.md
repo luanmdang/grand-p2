@@ -5,10 +5,10 @@
 ## Document Control
 
 - Last updated: 2026-07-17
-- Document version: 1.3.0
+- Document version: 1.4.0
 - Project phase: M3 patch-engine design
 - Current milestone: M3 - Patch Engine
-- Current task: M3.7 - Add graph validation and unsupported-cycle rejection
+- Current task: M3.8 - Add dedicated feedback utility
 - Maintainers: LUSKII and contributing agents
 
 ## How To Use This Document
@@ -500,7 +500,7 @@ Exit condition: 16 patch slots safely support recalled per-voice and global modu
 - [x] M3.4 Implement global-to-voice control routing
 - [x] M3.5 Implement per-voice control routing
 - [x] M3.6 Implement selected audio-rate routes
-- [ ] M3.7 Add graph validation and unsupported-cycle rejection
+- [x] M3.7 Add graph validation and unsupported-cycle rejection
 - [ ] M3.8 Add dedicated feedback utility
 - [ ] M3.9 Add patch state, migration, automation, and undo tests
 - [ ] M3.10 Add basic cable and matrix editors
@@ -696,6 +696,14 @@ Exit condition: signed installers pass the supported-host matrix and the release
 - Reason: This provides a musically useful fast-modulation route while bounding cutoff excursions and avoiding a dynamic patch graph in the audio callback.
 - Consequence: The route is per voice, evaluated after oscillator 2 advances, and is limited to the explicit allowlist. Future audio-rate routes require the same finite-output and audible-difference coverage.
 
+### D-018 - M3 Patch Graph Validation
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: Every patch-bank update is validated as a complete proposed slot set before it is committed or restored. Active cables map to a fixed DSP-node dependency graph, which rejects cycles; unsupported or malformed cable endpoints remain invalid before graph construction.
+- Reason: Patch safety must hold for recalled states and future cable additions, not just one interactive slot edit. The graph check is allocation-free and never runs on the audio callback.
+- Consequence: The current explicit route allowlist remains feed-forward. Future routes must declare source and destination node ownership, and a cyclic dependency is rejected before any runtime route snapshot is published.
+
 ### D-006 - Product Name
 
 - Date: 2026-07-17
@@ -722,9 +730,9 @@ These questions are recorded but should be answered only when their milestone ne
 
 The user explicitly directed work through M2 before the remaining M0 FL Studio manual check and M1 listening evidence. Keep both checks open and run them against the current build.
 
-M3.1 through M3.6 are complete: `PatchPort` owns stable endpoint IDs, domains, rates, normalled-input modes, and explicit route allowlists. `PatchSlotBank` provides 16 strictly validated, schema-2 serialized slots with schema-1 migration. The runtime supports normalled, global, per-voice, and selected audio-rate modulation routes.
+M3.1 through M3.7 are complete: `PatchPort` owns stable endpoint IDs, domains, rates, normalled-input modes, and explicit route allowlists. `PatchSlotBank` provides 16 strictly validated, schema-2 serialized slots with schema-1 migration and validates every proposed whole-bank graph before publishing. The runtime supports normalled, global, per-voice, and selected audio-rate modulation routes.
 
-Next bounded task: **M3.7 - graph validation and unsupported-cycle rejection.** Validate proposed slot sets as a whole and reject self/cyclic dependencies before they are published.
+Next bounded task: **M3.8 - dedicated feedback utility.** Define a bounded, opt-in one-sample feedback utility without allowing arbitrary cycle creation in the general patch graph.
 
 ## Session Handoff
 
@@ -753,7 +761,7 @@ Next bounded task: **M3.7 - graph validation and unsupported-cycle rejection.** 
 
 1. Read this document and inspect the workspace for changes made after its Last updated date.
 2. Confirm the Current Focus still matches completed work.
-3. Begin M3.7 by validating proposed slot sets as a whole and rejecting unsupported cycles before they can be published. Then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
+3. Begin M3.8 by defining and testing a bounded dedicated feedback utility. Then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
 4. Keep the task within its stated exit condition.
 5. Update this handoff, relevant decisions, task states, and Last updated before ending the session.
 
@@ -780,3 +788,4 @@ Next bounded task: **M3.7 - graph validation and unsupported-cycle rejection.** 
 | 1.1.0 | 2026-07-17 | Completed M3.4 global Mod Wheel-to-Filter Cutoff broadcast routing and tests |
 | 1.2.0 | 2026-07-17 | Completed M3.5 per-voice Velocity-to-Amplifier-Level replace-normal routing and tests |
 | 1.3.0 | 2026-07-17 | Completed M3.6 bounded audio-rate Oscillator 2-to-Filter Cutoff routing and tests |
+| 1.4.0 | 2026-07-17 | Completed M3.7 whole-bank graph validation and cycle detection |

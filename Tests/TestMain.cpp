@@ -159,6 +159,44 @@ void testPatchPortContract()
             "Destination must not be used as a patch source");
 }
 
+void testPatchGraphValidation()
+{
+    const std::array safeEdges {
+        gp2::PatchDependencyEdge { gp2::PatchNode::performance, gp2::PatchNode::oscillator1 },
+        gp2::PatchDependencyEdge { gp2::PatchNode::oscillator2, gp2::PatchNode::filter },
+        gp2::PatchDependencyEdge { gp2::PatchNode::filterEnvelope, gp2::PatchNode::filter },
+    };
+    require(! gp2::hasPatchDependencyCycle(safeEdges),
+            "A feed-forward patch graph was rejected as cyclic");
+
+    const std::array cyclicEdges {
+        gp2::PatchDependencyEdge { gp2::PatchNode::oscillator2, gp2::PatchNode::filter },
+        gp2::PatchDependencyEdge { gp2::PatchNode::filter, gp2::PatchNode::oscillator2 },
+    };
+    require(gp2::hasPatchDependencyCycle(cyclicEdges),
+            "A cyclic patch graph was accepted");
+
+    gp2::PatchSlotBank patchSlots;
+    const gp2::PatchSlot validPatch { true,
+                                      gp2::PatchPortId::modWheel,
+                                      gp2::PatchPortId::filterCutoff,
+                                      0.5f,
+                                      gp2::PatchConnectionMode::additive };
+    require(patchSlots.setSlot(0, validPatch), "A valid graph slot was rejected");
+    require(patchSlots.validateSlotSet(patchSlots.getSlots()) == gp2::PatchSlotValidation::valid,
+            "A valid patch-slot set failed graph validation");
+
+    const gp2::PatchSlot invalidPatch { true,
+                                        gp2::PatchPortId::noteGate,
+                                        gp2::PatchPortId::filterCutoff,
+                                        0.5f,
+                                        gp2::PatchConnectionMode::additive };
+    require(! patchSlots.setSlot(1, invalidPatch),
+            "An unsupported route bypassed full graph validation");
+    require(! patchSlots.getSlots()[1].active,
+            "Rejected graph update changed the published patch-slot bank");
+}
+
 void testPatchNormalledFilterRoute()
 {
     constexpr auto sampleRate = 48000.0;
@@ -792,9 +830,10 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     using Test = std::pair<const char*, void (*)()>;
-    const std::array<Test, 14> tests {
+    const std::array<Test, 15> tests {
         Test { "Parameter layout", &testParameterLayout },
         Test { "Patch-port contract", &testPatchPortContract },
+        Test { "Patch graph validation", &testPatchGraphValidation },
         Test { "Patch normalled filter route", &testPatchNormalledFilterRoute },
         Test { "Global mod-wheel patch route", &testGlobalModWheelPatchRoute },
         Test { "Per-voice velocity patch route", &testPerVoiceVelocityPatchRoute },
