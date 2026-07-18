@@ -60,6 +60,7 @@ public:
 
     std::span<const PatchSlot, maximumSlots> getSlots() const noexcept;
     bool setSlot(int index, const PatchSlot& slot) noexcept;
+    bool setSlotAmount(int index, float amount) noexcept;
     bool restore(const juce::ValueTree& state) noexcept;
     juce::ValueTree createState() const;
 
@@ -96,5 +97,17 @@ public:
 
 private:
     std::atomic<std::uint64_t> packedSnapshot {};
+};
+
+class AtomicPatchSlotConfiguration
+{
+public:
+    AtomicPatchSlotConfiguration() noexcept;
+
+    void publish(std::span<const PatchSlot, PatchSlotBank::maximumSlots> slots) noexcept;
+    std::array<PatchSlot, PatchSlotBank::maximumSlots> load() const noexcept;
+
+private:
+    std::array<std::atomic<std::uint32_t>, PatchSlotBank::maximumSlots> packedSlots {};
 };
 } // namespace gp2

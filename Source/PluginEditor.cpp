@@ -21,7 +21,7 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
     : AudioProcessorEditor(&processorToUse), processor(processorToUse)
 {
     setResizable(true, true);
-    setResizeLimits(1020, 560, 1500, 900);
+    setResizeLimits(1020, 760, 1500, 1050);
 
     titleLabel.setText("GRAND PROPHET 2", juce::dontSendNotification);
     titleLabel.setFont(juce::FontOptions { 22.0f, juce::Font::bold });
@@ -38,7 +38,7 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
     midiStatusLabel.setColour(juce::Label::textColourId, textSecondary);
     addAndMakeVisible(midiStatusLabel);
 
-    versionLabel.setText("v0.8.0  /  PATCH ENGINEERING BUILD", juce::dontSendNotification);
+    versionLabel.setText("v0.9.0  /  PATCH ENGINEERING BUILD", juce::dontSendNotification);
     versionLabel.setFont(juce::FontOptions { 10.0f });
     versionLabel.setColour(juce::Label::textColourId, textSecondary);
     versionLabel.setJustificationType(juce::Justification::right);
@@ -66,6 +66,16 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
     playMode.setColour(juce::ComboBox::textColourId, textPrimary);
     addAndMakeVisible(playMode);
 
+    for (const auto [name, id] : std::array { std::pair { "SERIAL", 1 },
+                                               std::pair { "REV SERIAL", 2 },
+                                               std::pair { "PARALLEL", 3 } })
+        filterRouting.addItem(name, id);
+
+    filterRouting.setColour(juce::ComboBox::backgroundColourId, moduleBackground);
+    filterRouting.setColour(juce::ComboBox::outlineColourId, moduleEdge);
+    filterRouting.setColour(juce::ComboBox::textColourId, textPrimary);
+    addAndMakeVisible(filterRouting);
+
     osc2LowFrequency.setButtonText("LOW FREQ");
     osc2HardSync.setButtonText("SYNC");
     for (auto* button : { &osc2LowFrequency, &osc2HardSync })
@@ -81,10 +91,97 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
         processor.getParameters(), parameter::osc2Waveform, osc2Waveform);
     playModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
         processor.getParameters(), parameter::voicePlayMode, playMode);
+    filterRoutingAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+        processor.getParameters(), parameter::filterRouting, filterRouting);
     osc2LowFrequencyAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
         processor.getParameters(), parameter::osc2LowFrequency, osc2LowFrequency);
     osc2HardSyncAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
         processor.getParameters(), parameter::osc2HardSync, osc2HardSync);
+
+    const auto configurePatchLabel = [this](juce::Label& label, const char* text)
+    {
+        label.setText(text, juce::dontSendNotification);
+        label.setFont(juce::FontOptions { 9.0f, juce::Font::bold });
+        label.setColour(juce::Label::textColourId, textSecondary);
+        addAndMakeVisible(label);
+    };
+    configurePatchLabel(patchBayLabel, "PATCH BAY");
+    configurePatchLabel(patchSourceLabel, "SOURCE");
+    configurePatchLabel(patchDestinationLabel, "DESTINATION");
+    configurePatchLabel(patchAmountLabel, "DEPTH");
+    configurePatchLabel(patchModeLabel, "MODE");
+
+    for (const auto& port : getPatchPortDescriptors())
+    {
+        const auto itemId = static_cast<int>(port.id) + 1;
+        const auto name = juce::String(port.displayName.data(), port.displayName.size());
+
+        if (port.direction == PatchPortDirection::source)
+            patchSource.addItem(name, itemId);
+        else
+            patchDestination.addItem(name, itemId);
+    }
+
+    patchMode.addItem("ADD", 1);
+    patchMode.addItem("REPLACE", 2);
+
+    for (auto* combo : { &patchSource, &patchDestination, &patchMode })
+    {
+        combo->setColour(juce::ComboBox::backgroundColourId, moduleBackground);
+        combo->setColour(juce::ComboBox::outlineColourId, moduleEdge);
+        combo->setColour(juce::ComboBox::textColourId, textPrimary);
+        addAndMakeVisible(*combo);
+    }
+
+    patchActive.setButtonText("ACTIVE");
+    patchActive.setColour(juce::ToggleButton::textColourId, textSecondary);
+    patchActive.setColour(juce::ToggleButton::tickColourId, secondaryAccent);
+    addAndMakeVisible(patchActive);
+
+    patchAmount.setSliderStyle(juce::Slider::LinearHorizontal);
+    patchAmount.setTextBoxStyle(juce::Slider::TextBoxRight, false, 58, 20);
+    patchAmount.setColour(juce::Slider::trackColourId, moduleEdge);
+    patchAmount.setColour(juce::Slider::thumbColourId, accent);
+    patchAmount.setColour(juce::Slider::textBoxTextColourId, textPrimary);
+    patchAmount.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
+    patchAmount.setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    addAndMakeVisible(patchAmount);
+
+    for (int index = 0; index < PatchSlotBank::maximumSlots; ++index)
+    {
+        auto& button = patchSlotButtons[static_cast<size_t>(index)];
+        button.setButtonText(juce::String(index + 1).paddedLeft('0', 2));
+        button.setClickingTogglesState(false);
+        button.setColour(juce::TextButton::buttonColourId, moduleBackground);
+        button.setColour(juce::TextButton::buttonOnColourId, accent.darker(0.25f));
+        button.setColour(juce::TextButton::textColourOffId, textSecondary);
+        button.setColour(juce::TextButton::textColourOnId, textPrimary);
+        button.onClick = [this, index] { selectPatchSlot(index); };
+        addAndMakeVisible(button);
+    }
+
+    for (auto* button : { &patchUndoButton, &patchRedoButton })
+    {
+        button->setColour(juce::TextButton::buttonColourId, moduleBackground);
+        button->setColour(juce::TextButton::buttonOnColourId, moduleEdge);
+        button->setColour(juce::TextButton::textColourOffId, textSecondary);
+        addAndMakeVisible(*button);
+    }
+
+    patchUndoButton.onClick = [this]
+    {
+        processor.undoLastPatchEdit();
+        refreshPatchEditor();
+    };
+    patchRedoButton.onClick = [this]
+    {
+        processor.redoLastPatchEdit();
+        refreshPatchEditor();
+    };
+    patchSource.onChange = [this] { updateSelectedPatchSlot(); };
+    patchDestination.onChange = [this] { updateSelectedPatchSlot(); };
+    patchMode.onChange = [this] { updateSelectedPatchSlot(); };
+    patchActive.onClick = [this] { updateSelectedPatchSlot(); };
 
     addRotaryControl(parameter::osc1Octave, "OCT", " oct");
     addRotaryControl(parameter::osc1Semitone, "SEMI", " st");
@@ -106,9 +203,14 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
     addRotaryControl(parameter::voicePanSpread, "PAN SPREAD");
     addRotaryControl(parameter::voiceDriftCents, "DRIFT", " ct");
     addRotaryControl(parameter::voiceGlideSeconds, "GLIDE", " s");
+    addRotaryControl(parameter::voiceLfoRateHz, "LFO RATE", " Hz");
+    addRotaryControl(parameter::voiceLfoPitchSemitones, "LFO PITCH", " st");
+    addRotaryControl(parameter::voiceLfoFilterAmount, "LFO FILTER");
 
     addRotaryControl(parameter::filterCutoffHz, "CUTOFF", " Hz");
+    addRotaryControl(parameter::highPassCutoffHz, "HIGH PASS", " Hz");
     addRotaryControl(parameter::filterResonance, "RESONANCE");
+    addRotaryControl(parameter::filterFeedback, "FEEDBACK");
     addRotaryControl(parameter::filterEnvelopeAmount, "ENV AMOUNT");
     addRotaryControl(parameter::filterKeyTracking, "KEY TRACK");
 
@@ -122,7 +224,8 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
     addRotaryControl(parameter::ampSustain, "SUSTAIN");
     addRotaryControl(parameter::ampReleaseSeconds, "RELEASE", " s");
 
-    setSize(1120, 660);
+    refreshPatchEditor();
+    setSize(1120, 820);
     startTimerHz(30);
 }
 
@@ -133,6 +236,8 @@ void PluginEditor::paint(juce::Graphics& graphics)
     auto content = getLocalBounds().reduced(18);
     content.removeFromTop(54);
     content.removeFromBottom(26);
+    const auto patchBounds = content.removeFromBottom(190);
+    content.removeFromBottom(8);
     const auto columnWidth = (content.getWidth() - 16) / 3;
     const auto rowHeight = (content.getHeight() - 8) / 2;
 
@@ -161,18 +266,33 @@ void PluginEditor::paint(juce::Graphics& graphics)
                           true);
     }
 
+    const auto patchBoundsFloat = patchBounds.toFloat();
+    graphics.setColour(moduleBackground);
+    graphics.fillRoundedRectangle(patchBoundsFloat, 5.0f);
+    graphics.setColour(moduleEdge);
+    graphics.drawRoundedRectangle(patchBoundsFloat.reduced(0.5f), 5.0f, 1.0f);
+    graphics.setColour(secondaryAccent);
+    graphics.setFont(juce::FontOptions { 10.0f, juce::Font::bold });
+    graphics.drawText("PATCH BAY", patchBoundsFloat.withTrimmedLeft(12.0f)
+                                      .withTrimmedTop(9.0f)
+                                      .withHeight(16.0f),
+                      juce::Justification::left,
+                      true);
+
     graphics.setColour(juce::Colours::limegreen.withAlpha(0.18f + 0.82f * midiActivity));
     graphics.fillEllipse(juce::Rectangle<float> { 18.0f, static_cast<float>(getHeight() - 35), 9.0f, 9.0f });
 }
 
 void PluginEditor::resized()
 {
-    if (controls.size() != 30)
+    if (controls.size() != 35)
         return;
 
     auto content = getLocalBounds().reduced(18);
     auto header = content.removeFromTop(54);
     auto footer = content.removeFromBottom(26);
+    auto patchBounds = content.removeFromBottom(190);
+    content.removeFromBottom(8);
     const auto columnWidth = (content.getWidth() - 16) / 3;
     const auto rowHeight = (content.getHeight() - 8) / 2;
 
@@ -204,10 +324,105 @@ void PluginEditor::resized()
     osc2HardSync.setBounds(osc2TopRow);
     layoutModule(osc2Bounds, 5, 6);
 
-    layoutModule(moduleBounds(2, 0).reduced(10).withTrimmedTop(24), 11, 7);
-    layoutModule(moduleBounds(0, 1).reduced(10).withTrimmedTop(24), 18, 4);
-    layoutModule(moduleBounds(1, 1).reduced(10).withTrimmedTop(24), 22, 4);
-    layoutModule(moduleBounds(2, 1).reduced(10).withTrimmedTop(24), 26, 4);
+    layoutModule(moduleBounds(2, 0).reduced(10).withTrimmedTop(24), 11, 10);
+    auto filterBounds = moduleBounds(0, 1).reduced(10);
+    filterBounds.removeFromTop(24);
+    filterRouting.setBounds(filterBounds.removeFromTop(24));
+    layoutModule(filterBounds, 21, 6);
+    layoutModule(moduleBounds(1, 1).reduced(10).withTrimmedTop(24), 27, 4);
+    layoutModule(moduleBounds(2, 1).reduced(10).withTrimmedTop(24), 31, 4);
+
+    patchBounds.reduce(10, 10);
+    auto patchHeader = patchBounds.removeFromTop(22);
+    patchBayLabel.setBounds(patchHeader.removeFromLeft(92));
+    patchRedoButton.setBounds(patchHeader.removeFromRight(56));
+    patchUndoButton.setBounds(patchHeader.removeFromRight(56));
+
+    auto patchBody = patchBounds;
+    auto slotGrid = patchBody.removeFromLeft(196);
+    constexpr auto slotColumns = 4;
+    const auto slotWidth = slotGrid.getWidth() / slotColumns;
+    const auto slotHeight = slotGrid.getHeight() / 4;
+
+    for (int index = 0; index < PatchSlotBank::maximumSlots; ++index)
+    {
+        const auto column = index % slotColumns;
+        const auto row = index / slotColumns;
+        patchSlotButtons[static_cast<size_t>(index)].setBounds(
+            slotGrid.getX() + column * slotWidth + 2,
+            slotGrid.getY() + row * slotHeight + 2,
+            slotWidth - 4,
+            slotHeight - 4);
+    }
+
+    patchBody.removeFromLeft(12);
+    auto patchTopRow = patchBody.removeFromTop(42);
+    patchSourceLabel.setBounds(patchTopRow.removeFromLeft(62));
+    patchSource.setBounds(patchTopRow.removeFromLeft(150));
+    patchDestinationLabel.setBounds(patchTopRow.removeFromLeft(92));
+    patchDestination.setBounds(patchTopRow.removeFromLeft(150));
+    patchModeLabel.setBounds(patchTopRow.removeFromLeft(46));
+    patchMode.setBounds(patchTopRow.removeFromLeft(100));
+    patchActive.setBounds(patchTopRow);
+
+    auto patchBottomRow = patchBody.removeFromTop(42);
+    patchAmountLabel.setBounds(patchBottomRow.removeFromLeft(62));
+    patchAmount.setBounds(patchBottomRow.removeFromLeft(360));
+}
+
+void PluginEditor::selectPatchSlot(int index)
+{
+    if (index < 0 || index >= PatchSlotBank::maximumSlots)
+        return;
+
+    selectedPatchSlot = index;
+    refreshPatchEditor();
+}
+
+void PluginEditor::refreshPatchEditor()
+{
+    synchronisingPatchEditor = true;
+    const auto slot = processor.getPatchSlot(selectedPatchSlot);
+    patchSource.setSelectedId(static_cast<int>(slot.source) + 1, juce::dontSendNotification);
+    patchDestination.setSelectedId(static_cast<int>(slot.destination) + 1, juce::dontSendNotification);
+    patchMode.setSelectedId(slot.mode == PatchConnectionMode::replaceNormal ? 2 : 1,
+                            juce::dontSendNotification);
+    patchActive.setToggleState(slot.active, juce::dontSendNotification);
+    patchAmountAttachment.reset();
+    patchAmountAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+        processor.getParameters(), parameter::patchSlotAmountId(selectedPatchSlot), patchAmount);
+
+    for (int index = 0; index < PatchSlotBank::maximumSlots; ++index)
+    {
+        const auto slotButtonState = index == selectedPatchSlot;
+        const auto slotIsActive = processor.getPatchSlot(index).active;
+        auto& button = patchSlotButtons[static_cast<size_t>(index)];
+        button.setToggleState(slotButtonState, juce::dontSendNotification);
+        button.setColour(juce::TextButton::buttonColourId,
+                         slotIsActive ? secondaryAccent.darker(0.7f) : moduleBackground);
+    }
+
+    patchUndoButton.setEnabled(processor.canUndoPatchEdit());
+    patchRedoButton.setEnabled(processor.canRedoPatchEdit());
+    synchronisingPatchEditor = false;
+}
+
+void PluginEditor::updateSelectedPatchSlot()
+{
+    if (synchronisingPatchEditor)
+        return;
+
+    auto slot = processor.getPatchSlot(selectedPatchSlot);
+    slot.active = patchActive.getToggleState();
+    slot.source = static_cast<PatchPortId>(patchSource.getSelectedId() - 1);
+    slot.destination = static_cast<PatchPortId>(patchDestination.getSelectedId() - 1);
+    slot.mode = patchMode.getSelectedId() == 2 ? PatchConnectionMode::replaceNormal
+                                               : PatchConnectionMode::additive;
+
+    if (! processor.setPatchSlotWithUndo(selectedPatchSlot, slot))
+        refreshPatchEditor();
+    else
+        refreshPatchEditor();
 }
 
 void PluginEditor::addRotaryControl(const char* parameterId, const char* label, const char* suffix)
@@ -266,6 +481,9 @@ void PluginEditor::timerCallback()
     {
         midiActivity = juce::jmax(0.0f, midiActivity - 0.055f);
     }
+
+    patchUndoButton.setEnabled(processor.canUndoPatchEdit());
+    patchRedoButton.setEnabled(processor.canRedoPatchEdit());
 
     repaint(12, getHeight() - 44, 70, 24);
 }

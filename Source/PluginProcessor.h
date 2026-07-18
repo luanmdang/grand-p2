@@ -4,8 +4,8 @@
 #include "ParameterIds.h"
 #include "PatchSlots.h"
 
+#include <array>
 #include <atomic>
-#include <limits>
 
 namespace gp2
 {
@@ -40,7 +40,13 @@ public:
     juce::AudioProcessorValueTreeState& getParameters() { return parameters; }
     std::uint32_t getMidiActivityGeneration() const noexcept;
     std::span<const PatchSlot, PatchSlotBank::maximumSlots> getPatchSlots() const noexcept;
+    PatchSlot getPatchSlot(int index) const noexcept;
     bool setPatchSlot(int index, const PatchSlot& slot) noexcept;
+    bool setPatchSlotWithUndo(int index, const PatchSlot& slot);
+    bool undoLastPatchEdit();
+    bool redoLastPatchEdit();
+    bool canUndoPatchEdit() const;
+    bool canRedoPatchEdit() const;
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
@@ -48,14 +54,13 @@ private:
 
     juce::AudioProcessorValueTreeState parameters;
     PatchSlotBank patchSlots;
-    AtomicPatchRouteSnapshot patchRouteSnapshot;
+    AtomicPatchSlotConfiguration patchSlotConfiguration;
     PolyphonicSynth synth;
+    juce::UndoManager patchUndoManager;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outputGain;
     std::atomic<std::uint32_t> midiActivityGeneration { 0 };
     std::atomic<float> modWheel { 0.0f };
-    std::atomic<float> modWheelCutoffAmount { 0.0f };
-    std::atomic<float> velocityAmpAmount { std::numeric_limits<float>::quiet_NaN() };
-    std::atomic<float> oscillator2AudioCutoffAmount { 0.0f };
+    std::array<std::atomic<float>*, PatchSlotBank::maximumSlots> patchSlotAmounts {};
 
     std::atomic<float>* outputGainDb = nullptr;
     std::atomic<float>* osc1Waveform = nullptr;
@@ -77,7 +82,10 @@ private:
     std::atomic<float>* noiseLevelDb = nullptr;
     std::atomic<float>* drive = nullptr;
     std::atomic<float>* filterCutoffHz = nullptr;
+    std::atomic<float>* highPassCutoffHz = nullptr;
     std::atomic<float>* filterResonance = nullptr;
+    std::atomic<float>* filterRouting = nullptr;
+    std::atomic<float>* filterFeedback = nullptr;
     std::atomic<float>* filterEnvelopeAmount = nullptr;
     std::atomic<float>* filterKeyTracking = nullptr;
     std::atomic<float>* filterAttackSeconds = nullptr;
@@ -92,8 +100,13 @@ private:
     std::atomic<float>* voiceDriftCents = nullptr;
     std::atomic<float>* voicePlayMode = nullptr;
     std::atomic<float>* voiceGlideSeconds = nullptr;
+    std::atomic<float>* voiceLfoRateHz = nullptr;
+    std::atomic<float>* voiceLfoPitchSemitones = nullptr;
+    std::atomic<float>* voiceLfoFilterAmount = nullptr;
 
-    void publishPatchRouteSnapshot() noexcept;
+    void publishPatchSlotConfiguration() noexcept;
+    std::array<PatchSlot, PatchSlotBank::maximumSlots> getRuntimePatchSlots() const noexcept;
+    void synchronisePatchSlotAmountsFromParameters() noexcept;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

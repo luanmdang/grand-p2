@@ -90,6 +90,22 @@ MonophonicVoice::MonophonicVoice(int voiceIndexToUse) : voiceIndex(voiceIndexToU
 {
 }
 
+float MonophonicVoice::OneSampleFeedback::addDelayedSample(int channel,
+                                                            float input,
+                                                            float depth) const noexcept
+{
+    if (std::abs(depth) < 0.000001f)
+        return input;
+
+    const auto delayedSample = delayedSamples[static_cast<size_t>(channel % 2)];
+    return juce::jlimit(-2.0f, 2.0f, input + delayedSample * depth);
+}
+
+void MonophonicVoice::OneSampleFeedback::pushSample(int channel, float sample) noexcept
+{
+    delayedSamples[static_cast<size_t>(channel % 2)] = std::isfinite(sample) ? std::tanh(sample) : 0.0f;
+}
+
 void MonophonicVoice::startNote(int midiNoteNumber,
                                 float velocity,
                                 juce::SynthesiserSound*,
@@ -98,7 +114,10 @@ void MonophonicVoice::startNote(int midiNoteNumber,
     setPitchTarget(midiNoteNumber, velocity, currentPitchWheelPosition);
     oscillator1.reset();
     oscillator2.reset();
+    voiceLfoPhase = 0.0;
     lowPassFilter.reset();
+    highPassFilter.reset();
+    filterFeedback.reset();
     ampEnvelope.noteOn();
     filterEnvelope.noteOn();
 }
@@ -122,6 +141,8 @@ void MonophonicVoice::stopNote(float, bool allowTailOff)
     ampEnvelope.reset();
     filterEnvelope.reset();
     lowPassFilter.reset();
+    highPassFilter.reset();
+    filterFeedback.reset();
     clearCurrentNote();
 }
 
@@ -148,6 +169,10 @@ void MonophonicVoice::setCurrentPlaybackSampleRate(double newRate)
     lowPassFilter.prepare({ newRate, 1, 2 });
     lowPassFilter.setType(juce::dsp::StateVariableTPTFilterType::lowpass);
     lowPassFilter.reset();
+    highPassFilter.prepare({ newRate, 1, 2 });
+    highPassFilter.setType(juce::dsp::StateVariableTPTFilterType::highpass);
+    highPassFilter.reset();
+    filterFeedback.reset();
 }
 
 void MonophonicVoice::setSettings(const DryVoiceSettings& newSettings)
@@ -189,19 +214,27 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
     const auto rightGain = std::sqrt(0.5f * (1.0f + pan));
 
     lowPassFilter.setResonance(resonance);
+    highPassFilter.setResonance(0.7f);
 
     for (int sampleOffset = 0; sampleOffset < numSamples; ++sampleOffset)
     {
+        const auto voiceLfo = static_cast<float>(std::sin(
+            juce::MathConstants<double>::twoPi * voiceLfoPhase));
+        voiceLfoPhase = std::fmod(voiceLfoPhase + settings.voiceLfoRateHz / getSampleRate(), 1.0);
         const auto currentMidiPitch = midiPitch.getNextValue();
         lastMidiPitch = currentMidiPitch;
         hasLastMidiPitch = true;
-        const auto oscillator1Frequency = getOscillatorFrequency(currentMidiPitch,
+        const auto oscillator1Frequency = getOscillatorFrequency(currentMidiPitch
+                                                                      + voiceLfo
+                                                                            * settings.voiceLfoPitchSemitones,
                                                                   settings.osc1Octave,
                                                                   settings.osc1Semitone,
                                                                   settings.osc1FineCents);
         const auto oscillator2Frequency = settings.osc2LowFrequency
                                               ? static_cast<double>(settings.osc2LowFrequencyRateHz)
-                                              : getOscillatorFrequency(currentMidiPitch,
+                                              : getOscillatorFrequency(currentMidiPitch
+                                                                           + voiceLfo
+                                                                                 * settings.voiceLfoPitchSemitones,
                                                                        settings.osc2Octave,
                                                                        settings.osc2Semitone,
                                                                        settings.osc2FineCents);
@@ -246,7 +279,11 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
                                          settings.filterCutoffHz
                                              * std::pow(2.0f,
                                                         envelopeOctaves + keyTrackingOctaves
-                                                            + modWheelOctaves + audioRateOctaves));
+                                                            + modWheelOctaves + audioRateOctaves
+                                                            + voiceLfo * settings.voiceLfoFilterAmount * 5.0f));
+        const auto highPassCutoff = juce::jlimit(20.0f,
+                                                 static_cast<float>(getSampleRate() * 0.45),
+                                                 settings.highPassCutoffHz);
         const auto ampLevel = std::isfinite(settings.velocityAmpAmount)
                                   ? noteLevel * settings.velocityAmpAmount
                                   : noteLevel;
@@ -255,20 +292,50 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
         const auto outputSample = drivenSample * ampSample;
 
         lowPassFilter.setCutoffFrequency(cutoff);
+        highPassFilter.setCutoffFrequency(highPassCutoff);
 
         for (int channel = 0; channel < outputBuffer.getNumChannels(); ++channel)
         {
-            const auto filteredSample = lowPassFilter.processSample(channel, outputSample);
+            const auto filterInput = filterFeedback.addDelayedSample(channel,
+                                                                      outputSample,
+                                                                      settings.filterFeedback);
+            auto lowPassedSample = 0.0f;
+            auto highPassedSample = 0.0f;
+
+            switch (settings.filterRouting)
+            {
+                case FilterRoutingMode::serial:
+                    lowPassedSample = lowPassFilter.processSample(channel, filterInput);
+                    highPassedSample = highPassFilter.processSample(channel, lowPassedSample);
+                    break;
+
+                case FilterRoutingMode::reverseSerial:
+                    highPassedSample = highPassFilter.processSample(channel, filterInput);
+                    lowPassedSample = lowPassFilter.processSample(
+                        channel, std::tanh(highPassedSample * 1.25f));
+                    highPassedSample = lowPassedSample;
+                    break;
+
+                case FilterRoutingMode::parallel:
+                    lowPassedSample = lowPassFilter.processSample(channel, filterInput);
+                    highPassedSample = highPassFilter.processSample(channel, filterInput);
+                    highPassedSample = 0.5f * (lowPassedSample + highPassedSample);
+                    break;
+            }
+
+            filterFeedback.pushSample(channel, lowPassedSample);
             const auto panGain = channel == 0 ? leftGain : rightGain;
             outputBuffer.addSample(channel,
                                    startSample + sampleOffset,
-                                   filteredSample * panGain * settings.voiceOutputGain);
+                                   highPassedSample * panGain * settings.voiceOutputGain);
         }
     }
 
     if (! ampEnvelope.isActive())
     {
         lowPassFilter.reset();
+        highPassFilter.reset();
+        filterFeedback.reset();
         clearCurrentNote();
     }
 }

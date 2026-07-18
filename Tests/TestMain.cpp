@@ -98,18 +98,31 @@ void testParameterLayout()
                                          gp2::parameter::outputGainDb)->getDefaultValue(),
                                      parameter->convertTo0to1(-18.0f)),
             "Output gain default changed");
-    require(static_cast<juce::AudioProcessor&>(processor).getParameters().size() == 35,
+    require(static_cast<juce::AudioProcessor&>(processor).getParameters().size() == 57,
             "M2 parameter inventory changed unexpectedly");
     require(processor.getParameters().getParameter(gp2::parameter::osc1Waveform) != nullptr,
             "Oscillator 1 waveform parameter is missing");
     require(processor.getParameters().getParameter(gp2::parameter::filterCutoffHz) != nullptr,
             "Filter cutoff parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::filterFeedback) != nullptr,
+            "Filter feedback parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::highPassCutoffHz) != nullptr,
+            "High-pass cutoff parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::filterRouting) != nullptr,
+            "Filter routing parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::voiceLfoRateHz) != nullptr,
+            "Voice LFO rate parameter is missing");
     require(processor.getParameters().getParameter(gp2::parameter::ampReleaseSeconds) != nullptr,
             "Amplifier release parameter is missing");
     require(processor.getParameters().getParameter(gp2::parameter::voicePanSpread) != nullptr,
             "Voice pan spread parameter is missing");
     require(processor.getParameters().getParameter(gp2::parameter::voicePlayMode) != nullptr,
             "Play mode parameter is missing");
+
+    for (int index = 0; index < gp2::PatchSlotBank::maximumSlots; ++index)
+        require(processor.getParameters().getParameter(gp2::parameter::patchSlotAmountId(index))
+                    != nullptr,
+                "Patch amount automation parameter is missing");
 }
 
 void testPatchPortContract()
@@ -388,6 +401,238 @@ void testAudioRateOscillatorPatchRoute()
     require(difference > 1.0, "Audio-rate oscillator patch did not alter the filter output");
 }
 
+void testDedicatedFilterFeedback()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+    const auto renderFeedback = [](float feedback)
+    {
+        gp2::PluginProcessor processor;
+        processor.prepareToPlay(sampleRate, blockSize);
+        setParameter(processor, gp2::parameter::outputGainDb, 0.0f);
+        setParameter(processor, gp2::parameter::osc1Waveform, 1.0f);
+        setParameter(processor, gp2::parameter::osc1LevelDb, -3.0f);
+        setParameter(processor, gp2::parameter::filterCutoffHz, 800.0f);
+        setParameter(processor, gp2::parameter::filterResonance, 0.6f);
+        setParameter(processor, gp2::parameter::filterFeedback, feedback);
+        setParameter(processor, gp2::parameter::filterEnvelopeAmount, 0.0f);
+        setParameter(processor, gp2::parameter::filterKeyTracking, 0.0f);
+        setParameter(processor, gp2::parameter::ampAttackSeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampDecaySeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampSustain, 1.0f);
+
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::noteOn(1, 57, 0.8f), 0);
+        std::vector<float> samples;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.16), midi, &samples);
+
+        for (const auto sample : samples)
+            require(std::isfinite(sample), "Dedicated feedback rendered non-finite audio");
+
+        return samples;
+    };
+
+    const auto dry = renderFeedback(0.0f);
+    const auto positive = renderFeedback(0.7f);
+    const auto negative = renderFeedback(-0.7f);
+    auto positiveDifference = 0.0;
+    auto negativeDifference = 0.0;
+
+    for (size_t index = 0; index < dry.size(); ++index)
+    {
+        positiveDifference += std::abs(static_cast<double>(positive[index] - dry[index]));
+        negativeDifference += std::abs(static_cast<double>(negative[index] - dry[index]));
+    }
+
+    require(positiveDifference > 1.0 && negativeDifference > 1.0,
+            "Bounded feedback did not affect the rendered signal");
+}
+
+void testHighPassFilter()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+    const auto renderHighPass = [](float cutoff)
+    {
+        gp2::PluginProcessor processor;
+        processor.prepareToPlay(sampleRate, blockSize);
+        setParameter(processor, gp2::parameter::outputGainDb, 0.0f);
+        setParameter(processor, gp2::parameter::osc1Waveform, 0.0f);
+        setParameter(processor, gp2::parameter::osc1LevelDb, -3.0f);
+        setParameter(processor, gp2::parameter::filterCutoffHz, 18000.0f);
+        setParameter(processor, gp2::parameter::filterResonance, 0.0f);
+        setParameter(processor, gp2::parameter::highPassCutoffHz, cutoff);
+        setParameter(processor, gp2::parameter::filterEnvelopeAmount, 0.0f);
+        setParameter(processor, gp2::parameter::filterKeyTracking, 0.0f);
+        setParameter(processor, gp2::parameter::ampAttackSeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampDecaySeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampSustain, 1.0f);
+
+        juce::MidiBuffer noteOn;
+        noteOn.addEvent(juce::MidiMessage::noteOn(1, 45, 0.8f), 0);
+        std::vector<float> samples;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.16), noteOn, &samples);
+
+        for (const auto sample : samples)
+            require(std::isfinite(sample), "High-pass filter rendered non-finite audio");
+
+        return getRms(samples);
+    };
+
+    const auto bypassed = renderHighPass(20.0f);
+    const auto filtered = renderHighPass(3000.0f);
+    const auto extreme = renderHighPass(20000.0f);
+    require(filtered < bypassed * 0.35f,
+            "High-pass cutoff did not attenuate a low fundamental");
+    require(extreme < filtered,
+            "High-pass cutoff did not continue attenuating at its upper range");
+}
+
+void testFilterRoutingModes()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+    const auto renderRouting = [](float routing)
+    {
+        gp2::PluginProcessor processor;
+        processor.prepareToPlay(sampleRate, blockSize);
+        setParameter(processor, gp2::parameter::outputGainDb, 0.0f);
+        setParameter(processor, gp2::parameter::osc1Waveform, 1.0f);
+        setParameter(processor, gp2::parameter::osc1LevelDb, -3.0f);
+        setParameter(processor, gp2::parameter::filterCutoffHz, 1200.0f);
+        setParameter(processor, gp2::parameter::highPassCutoffHz, 500.0f);
+        setParameter(processor, gp2::parameter::filterResonance, 0.65f);
+        setParameter(processor, gp2::parameter::filterEnvelopeAmount, 0.0f);
+        setParameter(processor, gp2::parameter::filterKeyTracking, 0.0f);
+        setParameter(processor, gp2::parameter::filterRouting, routing);
+        setParameter(processor, gp2::parameter::ampAttackSeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampDecaySeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampSustain, 1.0f);
+
+        juce::MidiBuffer noteOn;
+        noteOn.addEvent(juce::MidiMessage::noteOn(1, 52, 0.8f), 0);
+        std::vector<float> samples;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.16), noteOn, &samples);
+
+        for (const auto sample : samples)
+            require(std::isfinite(sample), "Filter routing rendered non-finite audio");
+
+        return samples;
+    };
+
+    const auto serial = renderRouting(0.0f);
+    const auto reverseSerial = renderRouting(1.0f);
+    const auto parallel = renderRouting(2.0f);
+    auto reverseDifference = 0.0;
+    auto parallelDifference = 0.0;
+
+    for (size_t index = 0; index < serial.size(); ++index)
+    {
+        reverseDifference += std::abs(static_cast<double>(serial[index] - reverseSerial[index]));
+        parallelDifference += std::abs(static_cast<double>(serial[index] - parallel[index]));
+    }
+
+    require(reverseDifference > 0.1 && parallelDifference > 1.0,
+            "Filter routing modes did not produce distinct output");
+}
+
+void testPerVoiceLfo()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+    const auto renderLfo = [](float pitchDepth, float filterDepth)
+    {
+        gp2::PluginProcessor processor;
+        processor.prepareToPlay(sampleRate, blockSize);
+        setParameter(processor, gp2::parameter::outputGainDb, 0.0f);
+        setParameter(processor, gp2::parameter::osc1Waveform, 1.0f);
+        setParameter(processor, gp2::parameter::osc1LevelDb, -3.0f);
+        setParameter(processor, gp2::parameter::filterCutoffHz, 700.0f);
+        setParameter(processor, gp2::parameter::filterEnvelopeAmount, 0.0f);
+        setParameter(processor, gp2::parameter::filterKeyTracking, 0.0f);
+        setParameter(processor, gp2::parameter::voiceLfoRateHz, 8.0f);
+        setParameter(processor, gp2::parameter::voiceLfoPitchSemitones, pitchDepth);
+        setParameter(processor, gp2::parameter::voiceLfoFilterAmount, filterDepth);
+        setParameter(processor, gp2::parameter::ampAttackSeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampDecaySeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampSustain, 1.0f);
+
+        juce::MidiBuffer noteOn;
+        noteOn.addEvent(juce::MidiMessage::noteOn(1, 57, 0.8f), 0);
+        std::vector<float> samples;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.32), noteOn, &samples);
+
+        for (const auto sample : samples)
+            require(std::isfinite(sample), "Per-voice LFO rendered non-finite audio");
+
+        return samples;
+    };
+
+    const auto dry = renderLfo(0.0f, 0.0f);
+    const auto modulated = renderLfo(4.0f, 0.5f);
+    auto difference = 0.0;
+
+    for (size_t index = 0; index < dry.size(); ++index)
+        difference += std::abs(static_cast<double>(dry[index] - modulated[index]));
+
+    require(difference > 5.0, "Per-voice LFO did not modulate pitch and filter output");
+}
+
+void testPatchAutomationAndUndo()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 128;
+    const auto renderPatchDepth = [](float depth)
+    {
+        gp2::PluginProcessor processor;
+        processor.prepareToPlay(sampleRate, blockSize);
+        setParameter(processor, gp2::parameter::outputGainDb, 0.0f);
+        setParameter(processor, gp2::parameter::osc1Waveform, 1.0f);
+        setParameter(processor, gp2::parameter::osc1LevelDb, -3.0f);
+        setParameter(processor, gp2::parameter::filterCutoffHz, 180.0f);
+        setParameter(processor, gp2::parameter::filterEnvelopeAmount, 0.0f);
+        setParameter(processor, gp2::parameter::filterKeyTracking, 0.0f);
+        setParameter(processor, gp2::parameter::filterAttackSeconds, 0.001f);
+        setParameter(processor, gp2::parameter::filterDecaySeconds, 0.001f);
+        setParameter(processor, gp2::parameter::filterSustain, 1.0f);
+        setParameter(processor, gp2::parameter::ampAttackSeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampDecaySeconds, 0.001f);
+        setParameter(processor, gp2::parameter::ampSustain, 1.0f);
+
+        const gp2::PatchSlot patch { true,
+                                     gp2::PatchPortId::filterEnvelope,
+                                     gp2::PatchPortId::filterCutoff,
+                                     0.0f,
+                                     gp2::PatchConnectionMode::additive };
+        require(processor.setPatchSlot(7, patch), "Automated patch slot was rejected");
+        setParameter(processor, gp2::parameter::patchSlotAmountId(7), depth);
+
+        juce::MidiBuffer noteOn;
+        noteOn.addEvent(juce::MidiMessage::noteOn(1, 81, 1.0f), 0);
+        std::vector<float> samples;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.16), noteOn, &samples);
+        return getRms(samples);
+    };
+
+    const auto noAutomation = renderPatchDepth(0.0f);
+    const auto automated = renderPatchDepth(1.0f);
+    require(automated > noAutomation * 1.3f,
+            "Host automation did not update the active patch-slot depth");
+
+    gp2::PluginProcessor processor;
+    const gp2::PatchSlot patch { true,
+                                 gp2::PatchPortId::modWheel,
+                                 gp2::PatchPortId::filterCutoff,
+                                 0.5f,
+                                 gp2::PatchConnectionMode::additive };
+    require(processor.setPatchSlotWithUndo(2, patch), "Undoable patch edit was rejected");
+    require(processor.getPatchSlots()[2].active, "Undoable patch edit was not applied");
+    require(processor.undoLastPatchEdit(), "Patch edit could not be undone");
+    require(! processor.getPatchSlots()[2].active, "Undo did not restore the previous patch slot");
+    require(processor.redoLastPatchEdit(), "Patch edit could not be redone");
+    require(processor.getPatchSlots()[2].active, "Redo did not restore the patch slot");
+}
+
 void testStateRoundTripAndRejection()
 {
     gp2::PluginProcessor source;
@@ -432,6 +677,11 @@ void testStateRoundTripAndRejection()
                 && std::abs(restoredPatches[4].amount - validPatch.amount) < 0.001f
                 && restoredPatches[4].mode == validPatch.mode,
             "State did not restore patch slot");
+    require(std::abs(restored.getParameters().getRawParameterValue(
+                         gp2::parameter::patchSlotAmountId(4))->load()
+                     - validPatch.amount)
+                < 0.001f,
+            "State did not restore patch amount automation");
     require(! restoredPatches[5].active, "Rejected patch slot changed patch state");
 
     auto* restoredParameter = restored.getParameters().getParameter(gp2::parameter::outputGainDb);
@@ -469,6 +719,39 @@ void testStateRoundTripAndRejection()
     restored.setStateInformation(malformedData.getData(), static_cast<int>(malformedData.getSize()));
     require(restored.getPatchSlots()[4].source == validPatch.source,
             "Malformed patch state altered the current patch slots");
+
+    auto schema2State = juce::ValueTree::readFromData(state.getData(), state.getSize());
+    schema2State.setProperty(gp2::parameter::schemaVersion, 2, nullptr);
+
+    for (int childIndex = schema2State.getNumChildren() - 1; childIndex >= 0; --childIndex)
+    {
+        const auto child = schema2State.getChild(childIndex);
+
+        if (! child.hasType("PARAM"))
+            continue;
+
+        for (int index = 0; index < gp2::PatchSlotBank::maximumSlots; ++index)
+            if (child.getProperty("id").toString() == gp2::parameter::patchSlotAmountId(index))
+            {
+                schema2State.removeChild(childIndex, nullptr);
+                break;
+            }
+    }
+
+    juce::MemoryBlock schema2Data;
+    juce::MemoryOutputStream schema2Stream(schema2Data, false);
+    schema2State.writeToStream(schema2Stream);
+    gp2::PluginProcessor migrated;
+    migrated.setStateInformation(schema2Data.getData(), static_cast<int>(schema2Data.getSize()));
+    require(migrated.getPatchSlots()[4].active,
+            "Schema 2 patch state did not restore the active patch slot");
+    require(std::abs(migrated.getPatchSlots()[4].amount - validPatch.amount) < 0.001f,
+            "Schema 2 patch state did not retain its serialized patch depth");
+    require(std::abs(migrated.getParameters().getRawParameterValue(
+                         gp2::parameter::patchSlotAmountId(4))->load()
+                     - validPatch.amount)
+                < 0.001f,
+            "Schema 2 patch state did not migrate patch depth to host automation");
 
     auto legacyState = juce::ValueTree::readFromData(state.getData(), state.getSize());
     legacyState.setProperty(gp2::parameter::schemaVersion, 1, nullptr);
@@ -830,7 +1113,7 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     using Test = std::pair<const char*, void (*)()>;
-    const std::array<Test, 15> tests {
+    const std::array<Test, 20> tests {
         Test { "Parameter layout", &testParameterLayout },
         Test { "Patch-port contract", &testPatchPortContract },
         Test { "Patch graph validation", &testPatchGraphValidation },
@@ -838,6 +1121,11 @@ int main()
         Test { "Global mod-wheel patch route", &testGlobalModWheelPatchRoute },
         Test { "Per-voice velocity patch route", &testPerVoiceVelocityPatchRoute },
         Test { "Audio-rate oscillator patch route", &testAudioRateOscillatorPatchRoute },
+        Test { "Dedicated filter feedback", &testDedicatedFilterFeedback },
+        Test { "High-pass filter", &testHighPassFilter },
+        Test { "Filter routing modes", &testFilterRoutingModes },
+        Test { "Per-voice LFO", &testPerVoiceLfo },
+        Test { "Patch automation and undo", &testPatchAutomationAndUndo },
         Test { "State round trip", &testStateRoundTripAndRejection },
         Test { "Audio rendering", &testAudioRendering },
         Test { "Dry voice controls", &testDryVoiceControls },

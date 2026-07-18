@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <array>
 #include <memory>
 
 namespace gp2::parameter
@@ -10,6 +11,19 @@ inline constexpr auto stateRoot = "GrandProphet2State";
 inline constexpr auto schemaVersion = "schemaVersion";
 inline constexpr auto pluginVersion = "pluginVersion";
 inline constexpr auto patchSlots = "patchSlots";
+inline constexpr std::array patchSlotAmountIds {
+    "patch.slot01.amount", "patch.slot02.amount", "patch.slot03.amount", "patch.slot04.amount",
+    "patch.slot05.amount", "patch.slot06.amount", "patch.slot07.amount", "patch.slot08.amount",
+    "patch.slot09.amount", "patch.slot10.amount", "patch.slot11.amount", "patch.slot12.amount",
+    "patch.slot13.amount", "patch.slot14.amount", "patch.slot15.amount", "patch.slot16.amount",
+};
+
+constexpr const char* patchSlotAmountId(int index) noexcept
+{
+    return index >= 0 && index < static_cast<int>(patchSlotAmountIds.size())
+        ? patchSlotAmountIds[static_cast<size_t>(index)]
+        : nullptr;
+}
 
 inline constexpr auto outputGainDb = "master.outputGainDb";
 
@@ -35,7 +49,10 @@ inline constexpr auto noiseLevelDb = "mixer.noiseLevelDb";
 inline constexpr auto drive = "mixer.drive";
 
 inline constexpr auto filterCutoffHz = "filter.cutoffHz";
+inline constexpr auto highPassCutoffHz = "filter.highPassCutoffHz";
 inline constexpr auto filterResonance = "filter.resonance";
+inline constexpr auto filterRouting = "filter.routing";
+inline constexpr auto filterFeedback = "filter.feedback";
 inline constexpr auto filterEnvelopeAmount = "filter.envelopeAmount";
 inline constexpr auto filterKeyTracking = "filter.keyTracking";
 inline constexpr auto filterAttackSeconds = "filter.attackSeconds";
@@ -52,8 +69,11 @@ inline constexpr auto voicePanSpread = "voice.panSpread";
 inline constexpr auto voiceDriftCents = "voice.driftCents";
 inline constexpr auto voicePlayMode = "voice.playMode";
 inline constexpr auto voiceGlideSeconds = "voice.glideSeconds";
+inline constexpr auto voiceLfoRateHz = "mod.voiceLfoRateHz";
+inline constexpr auto voiceLfoPitchSemitones = "mod.voiceLfoPitchSemitones";
+inline constexpr auto voiceLfoFilterAmount = "mod.voiceLfoFilterAmount";
 
-inline constexpr int currentStateSchemaVersion = 2;
+inline constexpr int currentStateSchemaVersion = 3;
 inline constexpr int outputGainVersionHint = 1;
 
 inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
@@ -74,7 +94,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     };
 
     const auto addFloat = [&layout](const char* id,
-                                    const char* name,
+                                    const juce::String& name,
                                     juce::NormalisableRange<float> range,
                                     float defaultValue,
                                     const char* label = "")
@@ -120,6 +140,17 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
              6500.0f,
              "Hz");
     addFloat(filterResonance, "Filter Resonance", { 0.0f, 0.95f, 0.001f }, 0.05f);
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { filterRouting, 1 },
+        "Filter Routing",
+        juce::StringArray { "Serial", "Reverse Serial", "Parallel" },
+        0));
+    addFloat(highPassCutoffHz,
+             "High-Pass Cutoff",
+             { 20.0f, 20000.0f, 0.0f, 0.25f },
+             20.0f,
+             "Hz");
+    addFloat(filterFeedback, "Filter Feedback", { -0.70f, 0.70f, 0.001f }, 0.0f);
     addFloat(filterEnvelopeAmount, "Filter Envelope Amount", { -1.0f, 1.0f, 0.001f }, 0.35f);
     addFloat(filterKeyTracking, "Filter Key Tracking", { 0.0f, 1.0f, 0.001f }, 0.5f);
     addFloat(filterAttackSeconds, "Filter Attack", { 0.001f, 5.0f, 0.001f, 0.35f }, 0.02f, "s");
@@ -140,6 +171,15 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         juce::StringArray { "Poly", "Mono", "Legato", "Unison" },
         0));
     addFloat(voiceGlideSeconds, "Glide", { 0.0f, 2.0f, 0.001f }, 0.0f, "s");
+    addFloat(voiceLfoRateHz, "Voice LFO Rate", { 0.05f, 30.0f, 0.01f }, 2.0f, "Hz");
+    addFloat(voiceLfoPitchSemitones, "Voice LFO Pitch", { -12.0f, 12.0f, 0.001f }, 0.0f, "st");
+    addFloat(voiceLfoFilterAmount, "Voice LFO Filter", { -1.0f, 1.0f, 0.001f }, 0.0f);
+
+    for (int index = 0; index < static_cast<int>(patchSlotAmountIds.size()); ++index)
+        addFloat(patchSlotAmountId(index),
+                 "Patch Slot " + juce::String(index + 1) + " Amount",
+                 { -1.0f, 1.0f, 0.001f },
+                 0.0f);
 
     return layout;
 }

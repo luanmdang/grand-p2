@@ -24,6 +24,13 @@ enum class VoicePlayMode : int
     unison
 };
 
+enum class FilterRoutingMode : int
+{
+    serial,
+    reverseSerial,
+    parallel
+};
+
 struct DryVoiceSettings
 {
     OscillatorWaveform osc1Waveform = OscillatorWaveform::saw;
@@ -48,7 +55,10 @@ struct DryVoiceSettings
     float drive = 1.0f;
 
     float filterCutoffHz = 6500.0f;
+    float highPassCutoffHz = 20.0f;
     float filterResonance = 0.05f;
+    FilterRoutingMode filterRouting = FilterRoutingMode::serial;
+    float filterFeedback = 0.0f;
     float filterEnvelopeAmount = 0.35f;
     float filterEnvelopeCutoffAdditiveAmount = 0.0f;
     float filterEnvelopeCutoffReplaceAmount = std::numeric_limits<float>::quiet_NaN();
@@ -57,6 +67,9 @@ struct DryVoiceSettings
     float velocityAmpAmount = std::numeric_limits<float>::quiet_NaN();
     float oscillator2AudioCutoffAmount = 0.0f;
     float filterKeyTracking = 0.5f;
+    float voiceLfoRateHz = 2.0f;
+    float voiceLfoPitchSemitones = 0.0f;
+    float voiceLfoFilterAmount = 0.0f;
     juce::ADSR::Parameters filterEnvelope { 0.02f, 0.18f, 0.0f, 0.25f };
     juce::ADSR::Parameters ampEnvelope { 0.01f, 0.12f, 0.8f, 0.3f };
     float voicePanSpread = 0.65f;
@@ -110,6 +123,17 @@ private:
         double phase = 0.0;
     };
 
+    class OneSampleFeedback
+    {
+    public:
+        float addDelayedSample(int channel, float input, float depth) const noexcept;
+        void pushSample(int channel, float sample) noexcept;
+        void reset() noexcept { delayedSamples.fill(0.0f); }
+
+    private:
+        std::array<float, 2> delayedSamples {};
+    };
+
     void updateEnvelopeParameters();
     double getOscillatorFrequency(double midiPitch, float octave, float semitone, float fineCents) const;
     void setPitchTarget(int midiNoteNumber, float velocity, int currentPitchWheelPosition);
@@ -119,6 +143,8 @@ private:
     juce::ADSR ampEnvelope;
     juce::ADSR filterEnvelope;
     juce::dsp::StateVariableTPTFilter<float> lowPassFilter;
+    juce::dsp::StateVariableTPTFilter<float> highPassFilter;
+    OneSampleFeedback filterFeedback;
     Oscillator oscillator1;
     Oscillator oscillator2;
     float noteLevel = 0.0f;
@@ -130,6 +156,7 @@ private:
     double lastMidiPitch = 69.0;
     bool hasLastMidiPitch = false;
     float configuredGlideSeconds = 0.0f;
+    double voiceLfoPhase = 0.0;
     std::uint32_t noiseState = 0x4c55534bu;
 };
 

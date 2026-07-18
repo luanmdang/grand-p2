@@ -5,10 +5,10 @@
 ## Document Control
 
 - Last updated: 2026-07-17
-- Document version: 1.4.0
-- Project phase: M3 patch-engine design
-- Current milestone: M3 - Patch Engine
-- Current task: M3.8 - Add dedicated feedback utility
+- Document version: 1.8.0
+- Project phase: M4 complete voice and modulation
+- Current milestone: M4 - Complete Voice And Modulation
+- Current task: M4.4 - Add global LFO and transport synchronization
 - Maintainers: LUSKII and contributing agents
 
 ## How To Use This Document
@@ -501,17 +501,17 @@ Exit condition: 16 patch slots safely support recalled per-voice and global modu
 - [x] M3.5 Implement per-voice control routing
 - [x] M3.6 Implement selected audio-rate routes
 - [x] M3.7 Add graph validation and unsupported-cycle rejection
-- [ ] M3.8 Add dedicated feedback utility
-- [ ] M3.9 Add patch state, migration, automation, and undo tests
-- [ ] M3.10 Add basic cable and matrix editors
+- [x] M3.8 Add dedicated feedback utility
+- [x] M3.9 Add patch state, migration, automation, and undo tests
+- [x] M3.10 Add basic cable and matrix editors
 
 ### M4 - Complete Voice And Modulation
 
 Exit condition: the agreed voice architecture, dual filters, LFOs, auxiliary envelope, and Poly Mod operate through both direct controls and the patch engine.
 
-- [ ] M4.1 Implement and validate the high-pass filter
-- [ ] M4.2 Implement serial, reverse-serial, and parallel filter routing
-- [ ] M4.3 Add per-voice LFO
+- [x] M4.1 Implement and validate the high-pass filter
+- [x] M4.2 Implement serial, reverse-serial, and parallel filter routing
+- [x] M4.3 Add per-voice LFO
 - [ ] M4.4 Add global LFO and transport synchronization
 - [ ] M4.5 Add auxiliary loopable AD envelope
 - [ ] M4.6 Add dedicated Poly Mod controls and fast routes
@@ -704,6 +704,46 @@ Exit condition: signed installers pass the supported-host matrix and the release
 - Reason: Patch safety must hold for recalled states and future cable additions, not just one interactive slot edit. The graph check is allocation-free and never runs on the audio callback.
 - Consequence: The current explicit route allowlist remains feed-forward. Future routes must declare source and destination node ownership, and a cyclic dependency is rejected before any runtime route snapshot is published.
 
+### D-019 - M3 Dedicated Feedback Utility
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: Filter feedback is a direct `filter.feedback` control, limited to [-0.70, 0.70]. Each voice feeds its prior low-pass output through a fixed one-sample delay, soft-bounds the stored value, and resets that state when a voice starts or stops.
+- Reason: Intentional feedback needs a musical, deterministic path without admitting arbitrary zero-delay cycles into the cable graph.
+- Consequence: Feedback is host-automatable and visible in the Filter module. At zero depth it bypasses the feedback path exactly; positive and negative maximum depths are covered by finite-output and audible-difference regression tests.
+
+### D-020 - M3 Patch Automation And State Migration
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: Each of the 16 patch slots has a stable bipolar host parameter ID for its depth. The audio thread combines those atomics with an atomically published structural slot configuration; schema 3 persists both forms, while schema 2 migrates serialized cable depths into the new parameter values.
+- Reason: Host automation needs stable parameter identity, but the audio callback must not read mutable patch-bank or `ValueTree` data.
+- Consequence: Endpoint, mode, and active state remain structural patch data; amount is automatable. Whole-slot edits are undoable, and tests cover automation, schema-2 migration, state recall, and undo/redo.
+
+### D-021 - M3 Patch Bay Editor
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: The initial patch editor uses 16 selectable slots with source, destination, active, add/replace, and host-attached depth controls. Structural edits route through the processor undo manager; slot selection exposes active cables directly without a free-form drawing canvas.
+- Reason: A constrained matrix is reliable across DAW editor lifecycles and preserves the explicit compatibility contract while still enabling Grandmother-style cable routing.
+- Consequence: Invalid active connections are rejected and the editor refreshes to the last valid cable. A visual free-form cable canvas remains a later UX enhancement, not a DSP or state-model dependency.
+
+### D-022 - M4 Dual Filter Topology
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: The voice now has a low-pass stage followed by an independently controlled high-pass stage. Routing modes are serial, reverse serial with bounded interstage saturation, and equal-mix parallel; serial is the default.
+- Reason: The high-pass stage broadens the subtractive architecture while explicit routing modes create useful tonal families without changing existing patch behavior by default.
+- Consequence: High-pass cutoff, routing, and existing filter controls are stable host parameters. Response, topology distinction, and finite output are regression tested.
+
+### D-023 - M4 Per-Voice LFO
+
+- Date: 2026-07-17
+- Status: Accepted
+- Decision: Each voice owns a note-reset sine LFO with direct rate, pitch-depth, and filter-depth controls. Pitch depth is bipolar in semitones; filter depth is bipolar in octaves.
+- Reason: Per-voice LFO phase produces naturally independent modulation in polyphony while remaining deterministic and allocation-free.
+- Consequence: The LFO is currently controlled directly through host parameters and the existing editor. Patch-source exposure and the global synchronized LFO follow in M4.4/M4.5.
+
 ### D-006 - Product Name
 
 - Date: 2026-07-17
@@ -730,9 +770,9 @@ These questions are recorded but should be answered only when their milestone ne
 
 The user explicitly directed work through M2 before the remaining M0 FL Studio manual check and M1 listening evidence. Keep both checks open and run them against the current build.
 
-M3.1 through M3.7 are complete: `PatchPort` owns stable endpoint IDs, domains, rates, normalled-input modes, and explicit route allowlists. `PatchSlotBank` provides 16 strictly validated, schema-2 serialized slots with schema-1 migration and validates every proposed whole-bank graph before publishing. The runtime supports normalled, global, per-voice, and selected audio-rate modulation routes.
+M3 is complete in the `0.9.0` build: `PatchPort` owns stable endpoint IDs, domains, rates, normalled-input modes, and explicit route allowlists. `PatchSlotBank` provides 16 strictly validated, schema-3 serialized slots with schema-1/2 migration, whole-graph validation, host-automatable cable depths, undoable structural edits, and a basic patch-bay editor. The runtime supports normalled, global, per-voice, selected audio-rate modulation, and bounded dedicated feedback. M4.1-M4.3 add the dual-filter architecture and direct per-voice LFO.
 
-Next bounded task: **M3.8 - dedicated feedback utility.** Define a bounded, opt-in one-sample feedback utility without allowing arbitrary cycle creation in the general patch graph.
+Next bounded task: **M4.4 - global LFO and transport synchronization.** Add a deterministic shared LFO with free-rate and host-tempo modes before routing both LFOs through the patch engine.
 
 ## Session Handoff
 
@@ -756,12 +796,16 @@ Next bounded task: **M3.8 - dedicated feedback utility.** Define a bounded, opt-
 - Completed M3.4: Added global CC1 tracking and an atomic Mod Wheel-to-Filter Cutoff depth. The route broadcasts to active voices and has focused rendering coverage.
 - Completed M3.5: Added a per-voice Velocity-to-Amplifier-Level replace-normal route, retaining direct no-cable velocity and covering both behaviors in rendering tests.
 - Completed M3.6: Added sample-rate Oscillator 2-to-Filter Cutoff modulation with +/-2-octave bounds and finite-output/audible-difference coverage.
+- Completed M3.7: Added whole-bank dependency validation, including allocation-free cycle detection before structural routes are published.
+- Completed M3.8: Added a bounded one-sample low-pass feedback utility, a direct host parameter, UI control, and maximum-depth finite-output coverage.
+- Completed M3.9: Added 16 stable host automation parameters for patch depth, atomic runtime structural configuration, schema-2 migration, and undo/redo coverage for structural cable edits.
+- Completed M3.10: Added the first patch-bay editor with 16 slots, validated endpoint selection, active/add-replace state, automated depth attachment, and undo/redo controls.
 
 ### Resume Instructions
 
 1. Read this document and inspect the workspace for changes made after its Last updated date.
 2. Confirm the Current Focus still matches completed work.
-3. Begin M3.8 by defining and testing a bounded dedicated feedback utility. Then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
+3. Begin M4.4 by adding a deterministic global LFO with free-rate and transport-synchronised behavior. Then return to M1.7/M1.10 evidence collection and the outstanding FL Studio manual smoke test.
 4. Keep the task within its stated exit condition.
 5. Update this handoff, relevant decisions, task states, and Last updated before ending the session.
 
@@ -789,3 +833,7 @@ Next bounded task: **M3.8 - dedicated feedback utility.** Define a bounded, opt-
 | 1.2.0 | 2026-07-17 | Completed M3.5 per-voice Velocity-to-Amplifier-Level replace-normal routing and tests |
 | 1.3.0 | 2026-07-17 | Completed M3.6 bounded audio-rate Oscillator 2-to-Filter Cutoff routing and tests |
 | 1.4.0 | 2026-07-17 | Completed M3.7 whole-bank graph validation and cycle detection |
+| 1.5.0 | 2026-07-17 | Completed M3.8 bounded one-sample filter feedback utility and tests |
+| 1.6.0 | 2026-07-17 | Completed M3.9 patch-depth automation, schema migration, and undo tests |
+| 1.7.0 | 2026-07-17 | Completed M3.10 patch-bay matrix editor and M3 exit condition |
+| 1.8.0 | 2026-07-17 | Completed M4.1 high-pass filter, M4.2 routing modes, and M4.3 per-voice LFO |

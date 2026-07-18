@@ -102,6 +102,31 @@ PatchRouteSnapshot unpackSnapshot(std::uint64_t packedSnapshot) noexcept
         static_cast<std::uint32_t>(packedSnapshot >> 32u));
     return snapshot;
 }
+
+std::uint32_t packSlotConfiguration(const PatchSlot& slot) noexcept
+{
+    constexpr auto sourceShift = 1u;
+    constexpr auto destinationShift = 6u;
+    constexpr auto modeShift = 11u;
+    return (slot.active ? 1u : 0u)
+           | (static_cast<std::uint32_t>(slot.source) << sourceShift)
+           | (static_cast<std::uint32_t>(slot.destination) << destinationShift)
+           | (static_cast<std::uint32_t>(slot.mode) << modeShift);
+}
+
+PatchSlot unpackSlotConfiguration(std::uint32_t packedSlot) noexcept
+{
+    constexpr auto portMask = 0x1fu;
+    constexpr auto sourceShift = 1u;
+    constexpr auto destinationShift = 6u;
+    constexpr auto modeShift = 11u;
+    PatchSlot slot;
+    slot.active = (packedSlot & 1u) != 0;
+    slot.source = static_cast<PatchPortId>((packedSlot >> sourceShift) & portMask);
+    slot.destination = static_cast<PatchPortId>((packedSlot >> destinationShift) & portMask);
+    slot.mode = static_cast<PatchConnectionMode>((packedSlot >> modeShift) & 1u);
+    return slot;
+}
 } // namespace
 
 bool hasPatchDependencyCycle(std::span<const PatchDependencyEdge> edges) noexcept
@@ -165,6 +190,16 @@ bool PatchSlotBank::setSlot(int index, const PatchSlot& slot) noexcept
         return false;
 
     slots = proposedSlots;
+    return true;
+}
+
+bool PatchSlotBank::setSlotAmount(int index, float amount) noexcept
+{
+    if (index < 0 || index >= maximumSlots || ! std::isfinite(amount)
+        || amount < -1.0f || amount > 1.0f)
+        return false;
+
+    slots[static_cast<size_t>(index)].amount = amount;
     return true;
 }
 
@@ -374,5 +409,28 @@ void AtomicPatchRouteSnapshot::publish(PatchRouteSnapshot snapshot) noexcept
 PatchRouteSnapshot AtomicPatchRouteSnapshot::load() const noexcept
 {
     return unpackSnapshot(packedSnapshot.load(std::memory_order_acquire));
+}
+
+AtomicPatchSlotConfiguration::AtomicPatchSlotConfiguration() noexcept
+{
+    std::array<PatchSlot, PatchSlotBank::maximumSlots> emptySlots {};
+    publish(emptySlots);
+}
+
+void AtomicPatchSlotConfiguration::publish(
+    std::span<const PatchSlot, PatchSlotBank::maximumSlots> slots) noexcept
+{
+    for (size_t index = 0; index < slots.size(); ++index)
+        packedSlots[index].store(packSlotConfiguration(slots[index]), std::memory_order_release);
+}
+
+std::array<PatchSlot, PatchSlotBank::maximumSlots> AtomicPatchSlotConfiguration::load() const noexcept
+{
+    std::array<PatchSlot, PatchSlotBank::maximumSlots> slots {};
+
+    for (size_t index = 0; index < slots.size(); ++index)
+        slots[index] = unpackSlotConfiguration(packedSlots[index].load(std::memory_order_acquire));
+
+    return slots;
 }
 } // namespace gp2

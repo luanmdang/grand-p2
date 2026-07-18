@@ -4,6 +4,41 @@
 
 namespace gp2
 {
+namespace
+{
+class PatchSlotUndoAction final : public juce::UndoableAction
+{
+public:
+    PatchSlotUndoAction(PluginProcessor& processorToUse,
+                        int indexToUse,
+                        PatchSlot beforeToUse,
+                        PatchSlot afterToUse)
+        : processor(processorToUse), index(indexToUse), before(beforeToUse), after(afterToUse)
+    {
+    }
+
+    bool perform() override { return processor.setPatchSlot(index, after); }
+    bool undo() override { return processor.setPatchSlot(index, before); }
+    int getSizeInUnits() override { return 1; }
+
+private:
+    PluginProcessor& processor;
+    int index;
+    PatchSlot before;
+    PatchSlot after;
+};
+
+bool stateContainsParameter(const juce::ValueTree& state, const char* id)
+{
+    for (const auto child : state)
+        if (child.hasType("PARAM") && child.getProperty("id").toString() == id
+            && child.hasProperty("value"))
+            return true;
+
+    return false;
+}
+} // namespace
+
 PluginProcessor::PluginProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       parameters(*this, nullptr, parameter::stateRoot, createParameterLayout())
@@ -29,7 +64,10 @@ PluginProcessor::PluginProcessor()
     noiseLevelDb = raw(parameter::noiseLevelDb);
     drive = raw(parameter::drive);
     filterCutoffHz = raw(parameter::filterCutoffHz);
+    highPassCutoffHz = raw(parameter::highPassCutoffHz);
     filterResonance = raw(parameter::filterResonance);
+    filterRouting = raw(parameter::filterRouting);
+    filterFeedback = raw(parameter::filterFeedback);
     filterEnvelopeAmount = raw(parameter::filterEnvelopeAmount);
     filterKeyTracking = raw(parameter::filterKeyTracking);
     filterAttackSeconds = raw(parameter::filterAttackSeconds);
@@ -44,7 +82,14 @@ PluginProcessor::PluginProcessor()
     voiceDriftCents = raw(parameter::voiceDriftCents);
     voicePlayMode = raw(parameter::voicePlayMode);
     voiceGlideSeconds = raw(parameter::voiceGlideSeconds);
-    publishPatchRouteSnapshot();
+    voiceLfoRateHz = raw(parameter::voiceLfoRateHz);
+    voiceLfoPitchSemitones = raw(parameter::voiceLfoPitchSemitones);
+    voiceLfoFilterAmount = raw(parameter::voiceLfoFilterAmount);
+
+    for (int index = 0; index < PatchSlotBank::maximumSlots; ++index)
+        patchSlotAmounts[static_cast<size_t>(index)] = raw(parameter::patchSlotAmountId(index));
+
+    publishPatchSlotConfiguration();
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int)
@@ -155,9 +200,10 @@ void PluginProcessor::changeProgramName(int, const juce::String&)
 
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
+    synchronisePatchSlotAmountsFromParameters();
     auto state = parameters.copyState();
     state.setProperty(parameter::schemaVersion, parameter::currentStateSchemaVersion, nullptr);
-    state.setProperty(parameter::pluginVersion, "0.8.0", nullptr);
+    state.setProperty(parameter::pluginVersion, "0.9.0", nullptr);
     const auto existingPatchSlots = state.getChildWithName(parameter::patchSlots);
 
     if (existingPatchSlots.isValid())
@@ -173,20 +219,9 @@ void PluginProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
     const auto state = juce::ValueTree::readFromData(data, static_cast<size_t>(sizeInBytes));
 
-    const auto hasOutputGain = [&state]
-    {
-        for (const auto child : state)
-        {
-            if (child.hasType("PARAM") && child.getProperty("id").toString() == parameter::outputGainDb
-                && child.hasProperty("value"))
-                return true;
-        }
-
-        return false;
-    };
-
     if (! state.isValid() || ! state.hasType(parameter::stateRoot)
-        || ! state.hasProperty(parameter::schemaVersion) || ! hasOutputGain())
+        || ! state.hasProperty(parameter::schemaVersion)
+        || ! stateContainsParameter(state, parameter::outputGainDb))
         return;
 
     const auto schemaVersion = static_cast<int>(state.getProperty(parameter::schemaVersion));
@@ -201,7 +236,20 @@ void PluginProcessor::setStateInformation(const void* data, int sizeInBytes)
 
     parameters.replaceState(state);
     patchSlots = restoredPatchSlots;
-    publishPatchRouteSnapshot();
+
+    if (schemaVersion < 3)
+        for (int index = 0; index < PatchSlotBank::maximumSlots; ++index)
+        {
+            const auto legacyAmount = patchSlots.getSlots()[static_cast<size_t>(index)].amount;
+            const auto amountParameter = parameters.getParameter(parameter::patchSlotAmountId(index));
+            jassert(amountParameter != nullptr);
+            patchSlotAmounts[static_cast<size_t>(index)]->store(legacyAmount,
+                                                                 std::memory_order_relaxed);
+            amountParameter->setValueNotifyingHost(amountParameter->convertTo0to1(legacyAmount));
+        }
+
+    synchronisePatchSlotAmountsFromParameters();
+    publishPatchSlotConfiguration();
 }
 
 std::uint32_t PluginProcessor::getMidiActivityGeneration() const noexcept
@@ -214,24 +262,78 @@ std::span<const PatchSlot, PatchSlotBank::maximumSlots> PluginProcessor::getPatc
     return patchSlots.getSlots();
 }
 
+PatchSlot PluginProcessor::getPatchSlot(int index) const noexcept
+{
+    if (index < 0 || index >= PatchSlotBank::maximumSlots)
+        return {};
+
+    auto slot = patchSlots.getSlots()[static_cast<size_t>(index)];
+    slot.amount = patchSlotAmounts[static_cast<size_t>(index)]->load(std::memory_order_relaxed);
+    return slot;
+}
+
 bool PluginProcessor::setPatchSlot(int index, const PatchSlot& slot) noexcept
 {
     if (! patchSlots.setSlot(index, slot))
         return false;
 
-    publishPatchRouteSnapshot();
+    const auto amountParameter = parameters.getParameter(parameter::patchSlotAmountId(index));
+    jassert(amountParameter != nullptr);
+    amountParameter->setValueNotifyingHost(amountParameter->convertTo0to1(slot.amount));
+    publishPatchSlotConfiguration();
     return true;
 }
 
-void PluginProcessor::publishPatchRouteSnapshot() noexcept
+bool PluginProcessor::setPatchSlotWithUndo(int index, const PatchSlot& slot)
 {
-    patchRouteSnapshot.publish(compilePatchRouteSnapshot(patchSlots.getSlots()));
-    modWheelCutoffAmount.store(compileModWheelCutoffAmount(patchSlots.getSlots()),
-                               std::memory_order_release);
-    velocityAmpAmount.store(compileVelocityAmpAmount(patchSlots.getSlots()),
-                            std::memory_order_release);
-    oscillator2AudioCutoffAmount.store(
-        compileOscillator2AudioCutoffAmount(patchSlots.getSlots()), std::memory_order_release);
+    if (index < 0 || index >= PatchSlotBank::maximumSlots || ! PatchSlotBank::isValid(slot))
+        return false;
+
+    const auto before = getPatchSlot(index);
+    return patchUndoManager.perform(new PatchSlotUndoAction(*this, index, before, slot));
+}
+
+bool PluginProcessor::undoLastPatchEdit()
+{
+    return patchUndoManager.undo();
+}
+
+bool PluginProcessor::redoLastPatchEdit()
+{
+    return patchUndoManager.redo();
+}
+
+bool PluginProcessor::canUndoPatchEdit() const
+{
+    return patchUndoManager.canUndo();
+}
+
+bool PluginProcessor::canRedoPatchEdit() const
+{
+    return patchUndoManager.canRedo();
+}
+
+void PluginProcessor::publishPatchSlotConfiguration() noexcept
+{
+    patchSlotConfiguration.publish(patchSlots.getSlots());
+}
+
+std::array<PatchSlot, PatchSlotBank::maximumSlots> PluginProcessor::getRuntimePatchSlots() const noexcept
+{
+    auto slots = patchSlotConfiguration.load();
+
+    for (size_t index = 0; index < slots.size(); ++index)
+        slots[index].amount = patchSlotAmounts[index]->load(std::memory_order_relaxed);
+
+    return slots;
+}
+
+void PluginProcessor::synchronisePatchSlotAmountsFromParameters() noexcept
+{
+    for (int index = 0; index < PatchSlotBank::maximumSlots; ++index)
+        patchSlots.setSlotAmount(index,
+                                 patchSlotAmounts[static_cast<size_t>(index)]->load(
+                                     std::memory_order_relaxed));
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout PluginProcessor::createParameterLayout()
@@ -266,16 +368,20 @@ DryVoiceSettings PluginProcessor::getDryVoiceSettings() const
     settings.noiseLevelDb = noiseLevelDb->load();
     settings.drive = drive->load();
     settings.filterCutoffHz = filterCutoffHz->load();
+    settings.highPassCutoffHz = highPassCutoffHz->load();
     settings.filterResonance = filterResonance->load();
+    settings.filterRouting = static_cast<FilterRoutingMode>(
+        juce::jlimit(0, 2, static_cast<int>(filterRouting->load())));
+    settings.filterFeedback = filterFeedback->load();
     settings.filterEnvelopeAmount = filterEnvelopeAmount->load();
-    const auto patchSnapshot = patchRouteSnapshot.load();
+    const auto runtimePatchSlots = getRuntimePatchSlots();
+    const auto patchSnapshot = compilePatchRouteSnapshot(runtimePatchSlots);
     settings.filterEnvelopeCutoffAdditiveAmount = patchSnapshot.filterEnvelopeCutoffAdditiveAmount;
     settings.filterEnvelopeCutoffReplaceAmount = patchSnapshot.filterEnvelopeCutoffReplaceAmount;
     settings.modWheel = modWheel.load(std::memory_order_relaxed);
-    settings.modWheelCutoffAmount = modWheelCutoffAmount.load(std::memory_order_acquire);
-    settings.velocityAmpAmount = velocityAmpAmount.load(std::memory_order_acquire);
-    settings.oscillator2AudioCutoffAmount = oscillator2AudioCutoffAmount.load(
-        std::memory_order_acquire);
+    settings.modWheelCutoffAmount = compileModWheelCutoffAmount(runtimePatchSlots);
+    settings.velocityAmpAmount = compileVelocityAmpAmount(runtimePatchSlots);
+    settings.oscillator2AudioCutoffAmount = compileOscillator2AudioCutoffAmount(runtimePatchSlots);
     settings.filterKeyTracking = filterKeyTracking->load();
     settings.filterEnvelope = { filterAttackSeconds->load(),
                                 filterDecaySeconds->load(),
@@ -290,6 +396,9 @@ DryVoiceSettings PluginProcessor::getDryVoiceSettings() const
     settings.voicePlayMode = static_cast<VoicePlayMode>(
         juce::jlimit(0, 3, static_cast<int>(voicePlayMode->load())));
     settings.voiceGlideSeconds = voiceGlideSeconds->load();
+    settings.voiceLfoRateHz = voiceLfoRateHz->load();
+    settings.voiceLfoPitchSemitones = voiceLfoPitchSemitones->load();
+    settings.voiceLfoFilterAmount = voiceLfoFilterAmount->load();
     return settings;
 }
 } // namespace gp2
