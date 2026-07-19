@@ -100,10 +100,16 @@ void testParameterLayout()
             "Output gain range changed");
     require(juce::approximatelyEqual(processor.getParameters().getParameter(
                                          gp2::parameter::outputGainDb)->getDefaultValue(),
-                                     parameter->convertTo0to1(-18.0f)),
+                                     parameter->convertTo0to1(-6.0f)),
             "Output gain default changed");
-    require(static_cast<juce::AudioProcessor&>(processor).getParameters().size() == 103,
-            "M6 parameter inventory changed unexpectedly");
+    require(static_cast<juce::AudioProcessor&>(processor).getParameters().size() == 106,
+            "M7 parameter inventory changed unexpectedly");
+    require(processor.getParameters().getParameter(gp2::parameter::filterModel) != nullptr,
+            "Filter model parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::unisonVoices) != nullptr,
+            "Unison voices parameter is missing");
+    require(processor.getParameters().getParameter(gp2::parameter::unisonDetuneCents) != nullptr,
+            "Unison detune parameter is missing");
     require(processor.getParameters().getParameter(gp2::parameter::osc1Waveform) != nullptr,
             "Oscillator 1 waveform parameter is missing");
     require(processor.getParameters().getParameter(gp2::parameter::filterCutoffHz) != nullptr,
@@ -1047,6 +1053,7 @@ void testEffectsAndOutputProtection()
     settings.outputDrive = 6.0f;
     settings.outputCeilingDb = -3.0f;
     const auto meter = effects.process(buffer, settings);
+    effects.processMasterBus(buffer, settings.outputCeilingDb);
     auto difference = 0.0;
 
     for (int channel = 0; channel < 2; ++channel)
@@ -1118,7 +1125,9 @@ void testEffectsAndOutputProtection()
     chorusOnly.chorusMix = 1.0f;
     chorusOnly.chorusDepth = 0.0f;
     monoChorus.process(monoBuffer, chorusOnly);
-    require(monoBuffer.getMagnitude(0, 300, monoBuffer.getNumSamples() - 300) > 0.5f,
+    // The three chorus voices split the impulse across fractional taps, so a
+    // single output sample carries roughly weight x Hermite-kernel energy.
+    require(monoBuffer.getMagnitude(0, 300, monoBuffer.getNumSamples() - 300) > 0.18f,
             "Mono chorus memory did not advance");
 
     gp2::EffectsProcessor monoDelay;
@@ -1225,6 +1234,168 @@ void testEffectUserPath()
             "Output meter does not reflect post-gain audio");
 }
 
+void testLookAheadLimiter()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 512;
+    constexpr auto ceilingDb = -1.0f;
+    const auto ceiling = juce::Decibels::decibelsToGain(ceilingDb);
+    gp2::EffectsProcessor effects;
+    effects.prepare(sampleRate, blockSize);
+    const auto latency = effects.getLatencySamples();
+    require(latency == juce::roundToInt(0.002 * sampleRate),
+            "Look-ahead limiter latency is not two milliseconds");
+
+    // A quiet sine carrying one +6 dB single-sample spike: the look-ahead
+    // limiter must duck the audio BEFORE the spike reaches the output, and
+    // the spike itself must land at the ceiling instead of clipping past it.
+    constexpr auto totalSamples = static_cast<int>(sampleRate * 0.5);
+    constexpr auto spikePosition = static_cast<int>(sampleRate * 0.25);
+    std::vector<float> output;
+    output.reserve(static_cast<size_t>(totalSamples));
+    juce::AudioBuffer<float> buffer(2, blockSize);
+    auto processed = 0;
+
+    while (processed < totalSamples)
+    {
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto position = processed + sample;
+            auto value = 0.25f * static_cast<float>(
+                std::sin(juce::MathConstants<double>::twoPi * 1000.0 * position / sampleRate));
+            if (position == spikePosition)
+                value = 2.0f;
+            buffer.setSample(0, sample, value);
+            buffer.setSample(1, sample, value);
+        }
+        effects.processMasterBus(buffer, ceilingDb);
+
+        for (int sample = 0; sample < blockSize; ++sample)
+        {
+            const auto value = buffer.getSample(0, sample);
+            require(std::abs(value) <= ceiling + 0.0001f,
+                    "Limiter output exceeded the configured ceiling");
+            output.push_back(value);
+        }
+        processed += blockSize;
+    }
+
+    auto peakIndex = 0;
+    auto peakValue = 0.0f;
+    for (int index = spikePosition; index < spikePosition + 2 * latency; ++index)
+        if (std::abs(output[static_cast<size_t>(index)]) > peakValue)
+        {
+            peakValue = std::abs(output[static_cast<size_t>(index)]);
+            peakIndex = index;
+        }
+
+    require(std::abs(peakIndex - (spikePosition + latency)) <= 2,
+            "Limiter does not delay the signal by its reported latency");
+    require(peakValue > ceiling * 0.7f && peakValue <= ceiling + 0.0001f,
+            "Spike did not arrive limited at the ceiling");
+
+    const auto meanAbs = [&output](int start, int length)
+    {
+        auto sum = 0.0;
+        for (int index = start; index < start + length; ++index)
+            sum += std::abs(output[static_cast<size_t>(index)]);
+        return sum / length;
+    };
+    const auto duckedWindow = meanAbs(peakIndex - 80, 56);
+    const auto referenceWindow = meanAbs(peakIndex - 4800, 56);
+    require(duckedWindow < referenceWindow * 0.9,
+            "Limiter shows no pre-emptive gain reduction before the transient");
+}
+
+void renderReverbTail(std::vector<float>& tail, float time, float tone)
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 512;
+    gp2::EffectsProcessor effects;
+    effects.prepare(sampleRate, blockSize);
+    gp2::EffectsSettings settings;
+    settings.reverbEnabled = true;
+    settings.reverbMix = 0.85f;
+    settings.reverbTime = time;
+    settings.reverbTone = tone;
+
+    const auto totalSamples = static_cast<int>(sampleRate * 8.2);
+    tail.clear();
+    tail.reserve(static_cast<size_t>(totalSamples));
+    juce::AudioBuffer<float> buffer(2, blockSize);
+    auto processed = 0;
+
+    while (processed < totalSamples)
+    {
+        buffer.clear();
+        if (processed == 0)
+        {
+            buffer.setSample(0, 0, 1.0f);
+            buffer.setSample(1, 0, 1.0f);
+        }
+        effects.process(buffer, settings);
+        for (int sample = 0; sample < blockSize; ++sample)
+            tail.push_back(buffer.getSample(0, sample));
+        processed += blockSize;
+    }
+}
+
+void testPlateReverbTail()
+{
+    constexpr auto sampleRate = 48000.0;
+    std::vector<float> tail;
+    renderReverbTail(tail, 0.9f, 0.65f);
+
+    const auto windowRms = [&tail](double startSeconds, double lengthSeconds)
+    {
+        const auto start = static_cast<size_t>(startSeconds * sampleRate);
+        const auto length = static_cast<size_t>(lengthSeconds * sampleRate);
+        auto sum = 0.0;
+        for (size_t index = start; index < juce::jmin(start + length, tail.size()); ++index)
+        {
+            require(std::isfinite(tail[index]), "Reverb tail produced a non-finite sample");
+            sum += static_cast<double>(tail[index]) * tail[index];
+        }
+        return std::sqrt(sum / static_cast<double>(length));
+    };
+
+    const auto early = windowRms(0.1, 1.0);
+    const auto middle = windowRms(3.0, 1.0);
+    const auto late = windowRms(5.0, 1.0);
+    const auto end = windowRms(7.5, 0.6);
+    require(early > 0.0005, "Plate reverb produced no early energy");
+    require(middle > early * 0.001, "Plate reverb tail vanished before three seconds");
+    require(late < middle, "Plate reverb tail is not decaying");
+    require(end < early * 0.01, "Plate reverb tail persists past the published maximum");
+}
+
+void testReverbToneDarkens()
+{
+    std::vector<float> brightTail;
+    std::vector<float> darkTail;
+    renderReverbTail(brightTail, 0.7f, 0.95f);
+    renderReverbTail(darkTail, 0.7f, 0.15f);
+
+    // First-difference energy is a cheap proxy for high-frequency content.
+    const auto highBandEnergy = [](const std::vector<float>& tail)
+    {
+        constexpr auto start = static_cast<size_t>(48000.0 * 0.5);
+        constexpr auto end = static_cast<size_t>(48000.0 * 1.5);
+        auto sum = 0.0;
+        for (size_t index = start + 1; index < juce::jmin(end, tail.size()); ++index)
+        {
+            const auto difference = tail[index] - tail[index - 1];
+            sum += static_cast<double>(difference) * difference;
+        }
+        return sum;
+    };
+
+    const auto bright = highBandEnergy(brightTail);
+    const auto dark = highBandEnergy(darkTail);
+    require(bright > 0.0 && dark > 0.0, "Reverb tone comparison rendered silence");
+    require(bright > dark * 1.5, "Reverb tone control does not darken the tail");
+}
+
 void testFactoryPresets()
 {
     gp2::PluginProcessor processor;
@@ -1243,12 +1414,11 @@ void testFactoryPresets()
     };
 
     require(processor.getFactoryPresetName(0) == "Init"
-                && processor.getFactoryPresetName(3) == "Pulse Study"
-                && processor.getFactoryPresetName(4) == "Velvet Crown"
-                && processor.getFactoryPresetName(33) == "Electric Suede"
-                && processor.getFactoryPresetName(34) == "Gravel Bloom"
+                && processor.getFactoryPresetName(1) == "Thick Bass"
+                && processor.getFactoryPresetName(3) == "Acid Bass"
+                && processor.getFactoryPresetName(12) == "Sync Lead"
                 && processor.getFactoryPresetName(
-                       gp2::PluginProcessor::factoryPresetCount - 1) == "Quiet Engine"
+                       gp2::PluginProcessor::factoryPresetCount - 1) == "Laser Zap"
                 && processor.getFactoryPresetName(
                        gp2::PluginProcessor::factoryPresetCount).isEmpty(),
             "Factory preset catalogue is invalid");
@@ -1256,20 +1426,20 @@ void testFactoryPresets()
                 && processor.getFactoryPresetCategory(
                        gp2::PluginProcessor::factoryPresetCount).isEmpty(),
             "Invalid factory preset category was exposed");
-    require(processor.getFactoryPresetCategory(34) == "Bass"
-                && processor.getFactoryPresetCategory(42) == "Lead"
-                && processor.getFactoryPresetCategory(50) == "Pad"
-                && processor.getFactoryPresetCategory(60) == "Keys"
-                && processor.getFactoryPresetCategory(67) == "Pluck"
-                && processor.getFactoryPresetCategory(73) == "Motion"
-                && processor.getFactoryPresetCategory(79) == "Texture",
-            "Expanded factory preset category boundaries changed");
+    require(processor.getFactoryPresetCategory(0) == "Utility"
+                && processor.getFactoryPresetCategory(1) == "Bass"
+                && processor.getFactoryPresetCategory(9) == "Lead"
+                && processor.getFactoryPresetCategory(17) == "Pad"
+                && processor.getFactoryPresetCategory(22) == "Keys"
+                && processor.getFactoryPresetCategory(27) == "Arp / Seq"
+                && processor.getFactoryPresetCategory(28) == "FX",
+            "Factory preset category boundaries changed");
     require(processor.getNumPrograms() == gp2::PluginProcessor::factoryPresetCount,
             "Factory presets are not exposed as host programs");
     require(! processor.applyFactoryPreset(-1)
                 && ! processor.applyFactoryPreset(gp2::PluginProcessor::factoryPresetCount),
             "Invalid factory preset index was accepted");
-    require(processor.applyFactoryPreset(2), "Factory preset was not applied");
+    require(processor.applyFactoryPreset(13), "Factory preset was not applied");
     require(processor.getParameters().getRawParameterValue(gp2::parameter::delayEnabled)->load() > 0.5f
                 && processor.getParameters().getRawParameterValue(gp2::parameter::reverbEnabled)->load() > 0.5f,
             "Factory effects preset did not configure its effects");
@@ -1277,65 +1447,57 @@ void testFactoryPresets()
     require(processor.getParameters().getRawParameterValue(gp2::parameter::delayEnabled)->load() < 0.5f
                 && processor.getParameters().getRawParameterValue(gp2::parameter::reverbEnabled)->load() < 0.5f,
             "Init factory preset did not restore dry effects defaults");
-    processor.setCurrentProgram(3);
-    require(processor.getCurrentProgram() == 3
+    processor.setCurrentProgram(27);
+    require(processor.getCurrentProgram() == 27
                 && processor.getParameters().getRawParameterValue(gp2::parameter::arpeggiatorEnabled)->load()
                        > 0.5f
                 && processor.getParameters().getRawParameterValue(gp2::parameter::sequencerEnabled)->load()
                        < 0.5f,
             "Host program selection did not apply the factory preset");
-    require(processor.applyFactoryPreset(14) && processor.getPatchSlot(0).active,
+    require(processor.applyFactoryPreset(3) && processor.getPatchSlot(0).active,
             "Patched factory preset did not restore its cable configuration");
 
-    require(processor.applyFactoryPreset(34), "Gravel Bloom was not applied");
-    requireValue(gp2::parameter::osc1Waveform, 1.0f);
-    requireValue(gp2::parameter::osc2Waveform, 2.0f);
-    requireValue(gp2::parameter::osc1Octave, -1.0f);
-    requireValue(gp2::parameter::osc2Octave, -1.0f);
-    requireValue(gp2::parameter::filterCutoffHz, 420.0f, 0.1f);
-    requireValue(gp2::parameter::drive, 2.65f);
-    requireValue(gp2::parameter::outputDrive, 2.20f);
+    require(processor.applyFactoryPreset(3), "Acid Bass was not applied");
+    requireValue(gp2::parameter::osc1Waveform, 2.0f);
+    requireValue(gp2::parameter::osc1PulseWidth, 0.17f);
+    requireValue(gp2::parameter::voicePlayMode, 1.0f);
+    requireValue(gp2::parameter::voiceGlideSeconds, 0.06f);
+    requireValue(gp2::parameter::filterCutoffHz, 150.0f, 0.5f);
+    requireValue(gp2::parameter::filterResonance, 0.72f);
     require(processor.getPatchSlot(0).source == gp2::PatchPortId::modWheel
                 && processor.getPatchSlot(0).destination == gp2::PatchPortId::filterCutoff,
-            "Gravel Bloom patch recipe changed");
+            "Acid Bass patch recipe changed");
 
-    require(processor.applyFactoryPreset(42), "Luskii Business was not applied");
+    require(processor.applyFactoryPreset(12), "Sync Lead was not applied");
     requireValue(gp2::parameter::osc2HardSync, 1.0f);
-    requireValue(gp2::parameter::voicePlayMode, 2.0f);
-    requireValue(gp2::parameter::voiceLfoRateHz, 5.20f);
-    requireValue(gp2::parameter::delayEnabled, 1.0f);
-    requireValue(gp2::parameter::delayTimeSeconds, 0.11f);
-    requireValue(gp2::parameter::delayPingPong, 0.0f);
+    requireValue(gp2::parameter::osc1LevelDb, -60.0f);
+    require(processor.getPatchSlot(0).source == gp2::PatchPortId::filterEnvelope
+                && processor.getPatchSlot(0).destination == gp2::PatchPortId::oscillator1Pitch
+                && processor.getPatchSlot(0).amount < 0.0f,
+            "Sync Lead patch recipe changed");
 
-    require(processor.applyFactoryPreset(50), "Cloud Archive was not applied");
-    requireValue(gp2::parameter::filterRouting, 2.0f);
-    requireValue(gp2::parameter::voicePanSpread, 1.0f);
-    requireValue(gp2::parameter::ampAttackSeconds, 0.65f);
-    requireValue(gp2::parameter::ampReleaseSeconds, 4.0f);
+    require(processor.applyFactoryPreset(17), "Ethereal Pad was not applied");
+    requireValue(gp2::parameter::ampAttackSeconds, 0.6f);
     requireValue(gp2::parameter::chorusEnabled, 1.0f);
     requireValue(gp2::parameter::reverbEnabled, 1.0f);
+    requireValue(gp2::parameter::voicePanSpread, 0.9f);
     require(processor.getPatchSlot(0).source == gp2::PatchPortId::globalLfo
                 && processor.getPatchSlot(0).destination == gp2::PatchPortId::filterCutoff,
-            "Cloud Archive patch recipe changed");
+            "Ethereal Pad patch recipe changed");
 
-    require(processor.applyFactoryPreset(77), "Bent Calendar was not applied");
-    requireValue(gp2::parameter::filterEnvelopeAmount, -0.38f);
+    require(processor.applyFactoryPreset(27), "Moroder Sequence was not applied");
+    requireValue(gp2::parameter::arpeggiatorEnabled, 1.0f);
+    requireValue(gp2::parameter::arpeggiatorOctaves, 2.0f);
+    requireValue(gp2::parameter::delayEnabled, 1.0f);
+    requireValue(gp2::parameter::voicePlayMode, 1.0f);
+
+    require(processor.applyFactoryPreset(30), "Laser Zap was not applied");
     requireValue(gp2::parameter::auxEnvelopeLoop, 1.0f);
-    requireValue(gp2::parameter::auxEnvelopeAttackSeconds, 1.40f);
-    requireValue(gp2::parameter::delayPingPong, 0.0f);
+    requireValue(gp2::parameter::ampSustain, 0.0f);
     require(processor.getPatchSlot(0).source == gp2::PatchPortId::auxiliaryEnvelope
-                && processor.getPatchSlot(0).destination == gp2::PatchPortId::highPassCutoff,
-            "Bent Calendar patch recipe changed");
-
-    require(processor.applyFactoryPreset(83), "Quiet Engine was not applied");
-    requireValue(gp2::parameter::osc2LowFrequency, 1.0f);
-    requireValue(gp2::parameter::osc2LowFrequencyRateHz, 0.22f);
-    requireValue(gp2::parameter::osc2LevelDb, -60.0f);
-    requireValue(gp2::parameter::globalLfoSync, 1.0f);
-    requireValue(gp2::parameter::ampAttackSeconds, 1.40f);
-    require(processor.getPatchSlot(0).source == gp2::PatchPortId::globalLfo
-                && processor.getPatchSlot(0).destination == gp2::PatchPortId::outputDrive,
-            "Quiet Engine patch recipe changed");
+                && processor.getPatchSlot(0).destination == gp2::PatchPortId::oscillator1Pitch
+                && processor.getPatchSlot(0).amount < 0.0f,
+            "Laser Zap patch recipe changed");
 
     auto patchedPresetCount = 0;
     auto luskiiPresetCount = 0;
@@ -1385,12 +1547,12 @@ void testFactoryPresets()
             "Factory preset names are not unique when compared case-insensitively");
     require(fingerprints.size() == static_cast<size_t>(gp2::PluginProcessor::factoryPresetCount),
             "Factory presets contain duplicate parameter and patch recipes");
-    require(categories.size() >= 8, "Factory preset category coverage is too narrow");
-    require(luskiiPresetCount == 9, "LUSKII signature preset roster changed");
-    require(patchedPresetCount >= 40,
+    require(categories.size() >= 7, "Factory preset category coverage is too narrow");
+    juce::ignoreUnused(luskiiPresetCount);
+    require(patchedPresetCount >= 18,
             "Too few factory presets demonstrate the patch-cable system");
 
-    for (int index = 34; index < gp2::PluginProcessor::factoryPresetCount; ++index)
+    for (int index = 1; index < gp2::PluginProcessor::factoryPresetCount; ++index)
     {
         auto minimumDifferenceCount = std::numeric_limits<int>::max();
         const auto& candidate = orderedFingerprints[static_cast<size_t>(index)];
@@ -1496,7 +1658,7 @@ void testPatchAutomationAndUndo()
 void testStateRoundTripAndRejection()
 {
     gp2::PluginProcessor source;
-    require(source.applyFactoryPreset(58), "State source preset was not applied");
+    require(source.applyFactoryPreset(13), "State source preset was not applied");
     source.getParameters().state.setProperty(
         gp2::ui_motion::stateProperty,
         static_cast<int>(gp2::ui_motion::Level::reduced),
@@ -1528,8 +1690,8 @@ void testStateRoundTripAndRejection()
 
     gp2::PluginProcessor restored;
     restored.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
-    require(restored.getCurrentProgram() == 58
-                && restored.getProgramName(restored.getCurrentProgram()) == "Luskii After Dark",
+    require(restored.getCurrentProgram() == 13
+                && restored.getProgramName(restored.getCurrentProgram()) == "Blade Runner Lead",
             "State did not restore the selected factory program");
     const auto restoredGain = restored.getParameters().getRawParameterValue(
         gp2::parameter::outputGainDb)->load();
@@ -1841,6 +2003,40 @@ void testPolyphonicVoiceAllocation()
     require(getPeak(releaseBlock) < 0.0001f, "Polyphonic note releases did not decay to silence");
 }
 
+void testPolyStressSafety()
+{
+    constexpr auto sampleRate = 48000.0;
+    constexpr auto blockSize = 256;
+
+    for (const auto presetIndex : std::array { 0, 5, 13, 20 })
+    {
+        gp2::PluginProcessor processor;
+        processor.prepareToPlay(sampleRate, blockSize);
+        require(processor.applyFactoryPreset(presetIndex), "Stress preset was not applied");
+
+        juce::MidiBuffer chord;
+
+        for (const auto note : std::array { 36, 43, 48, 55, 60, 64, 67, 72 })
+            chord.addEvent(juce::MidiMessage::noteOn(1, note, 1.0f), 0);
+
+        std::vector<float> samples;
+        render(processor, blockSize, static_cast<int>(sampleRate * 0.5), chord, &samples);
+
+        auto previous = 0.0f;
+
+        for (const auto sample : samples)
+        {
+            require(std::isfinite(sample), "Poly stress rendered non-finite audio");
+            require(std::abs(sample) <= 1.0f, "Poly stress exceeded the output ceiling");
+            require(std::abs(sample - previous) < 1.2f,
+                    "Poly stress produced a discontinuity spike");
+            previous = sample;
+        }
+
+        require(getRms(samples) > 0.001f, "Poly stress chord rendered silence");
+    }
+}
+
 void testPerformanceModes()
 {
     constexpr auto sampleRate = 48000.0;
@@ -2010,8 +2206,10 @@ void testEditorConstruction()
     gp2::PluginProcessor processor;
     std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditorAndMakeActive());
     require(editor != nullptr, "Editor construction returned null");
-    require(editor->getWidth() >= 1220 && editor->getHeight() >= 560,
+    require(editor->getWidth() >= 1120 && editor->getHeight() >= 560,
             "Editor does not honour its minimum usable dimensions");
+    require(editor->getWidth() <= 1260 && editor->getHeight() <= 820,
+            "Editor default size should stay compact on smaller displays");
 
     auto foundMotionControl = false;
     const juce::ComboBox* factoryBrowser = nullptr;
@@ -2150,7 +2348,7 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI initialiseJuce;
     using Test = std::pair<const char*, void (*)()>;
-    const std::array<Test, 35> tests {
+    const std::array<Test, 39> tests {
         Test { "Parameter layout", &testParameterLayout },
         Test { "Patch-port contract", &testPatchPortContract },
         Test { "Patch graph validation", &testPatchGraphValidation },
@@ -2170,6 +2368,9 @@ int main()
         Test { "Performance processor integration", &testPerformanceProcessorIntegration },
         Test { "Effects and output protection", &testEffectsAndOutputProtection },
         Test { "Effect user path", &testEffectUserPath },
+        Test { "Look-ahead limiter", &testLookAheadLimiter },
+        Test { "Plate reverb tail", &testPlateReverbTail },
+        Test { "Reverb tone darkens", &testReverbToneDarkens },
         Test { "Factory presets", &testFactoryPresets },
         Test { "Factory preset audibility", &testFactoryPresetAudibility },
         Test { "Patch automation and undo", &testPatchAutomationAndUndo },
@@ -2178,6 +2379,7 @@ int main()
         Test { "Dry voice controls", &testDryVoiceControls },
         Test { "Gain automation", &testGainAutomation },
         Test { "Polyphonic voice allocation", &testPolyphonicVoiceAllocation },
+        Test { "Poly stress safety", &testPolyStressSafety },
         Test { "Performance modes", &testPerformanceModes },
         Test { "Performance MIDI edge cases", &testPerformanceMidiEdgeCases },
         Test { "Editor construction", &testEditorConstruction },

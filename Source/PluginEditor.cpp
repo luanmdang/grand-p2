@@ -100,35 +100,6 @@ public:
         const auto pointerOver = isMouseOverOrDragging();
         const auto compatibleHovered = validTarget && (hovered || pointerOver);
         const auto pastelDomain = domainColour.interpolatedWith(ivory, 0.54f);
-        auto pulse = 0.5f;
-        if (validTarget)
-        {
-            if (editor.motionLevel == ui_motion::Level::full)
-            {
-                const auto cycle = std::fmod(editor.animationSeconds, 1.4) / 1.4;
-                pulse = 0.5f + 0.5f * std::sin(
-                    static_cast<float>(cycle) * juce::MathConstants<float>::twoPi);
-            }
-        }
-
-        const auto bloom = editor.motionLevel == ui_motion::Level::off
-                               ? 0.0f
-                               : editor.socketBloomLife[static_cast<size_t>(descriptor.id)];
-        if (bloom > 0.001f)
-        {
-            const auto bloomRadius = 13.5f + (1.0f - bloom) * 8.5f;
-            graphics.setColour(domainColour.withAlpha(0.22f * bloom));
-            graphics.fillEllipse(centre.x - bloomRadius,
-                                 centre.y - bloomRadius,
-                                 bloomRadius * 2.0f,
-                                 bloomRadius * 2.0f);
-            graphics.setColour(domainColour.withAlpha(0.72f * bloom));
-            graphics.drawEllipse(centre.x - bloomRadius,
-                                 centre.y - bloomRadius,
-                                 bloomRadius * 2.0f,
-                                 bloomRadius * 2.0f,
-                                 1.2f);
-        }
 
         // Partner cells receive a pale technical-diagram callout. The armed
         // origin uses an ink frame instead, so the two roles remain obvious
@@ -136,10 +107,9 @@ public:
         const auto cell = getLocalBounds().toFloat().reduced(1.5f);
         if (validTarget)
         {
-            graphics.setColour(pastelDomain.withAlpha(compatibleHovered ? 0.44f
-                                                                        : 0.24f + 0.10f * pulse));
+            graphics.setColour(pastelDomain.withAlpha(compatibleHovered ? 0.44f : 0.30f));
             graphics.fillRoundedRectangle(cell, 2.0f);
-            graphics.setColour(domainColour.withAlpha(compatibleHovered ? 1.0f : 0.82f));
+            graphics.setColour(domainColour.withAlpha(compatibleHovered ? 1.0f : 0.85f));
             graphics.drawRoundedRectangle(cell, 2.0f, compatibleHovered ? 1.8f : 1.35f);
         }
         else if (armed)
@@ -170,46 +140,19 @@ public:
 
         if (validTarget)
         {
-            const auto outerRadius = (compatibleHovered ? 17.8f : 16.0f) + pulse * 1.25f;
-            graphics.setColour(pastelDomain.withAlpha(compatibleHovered ? 0.52f
-                                                                        : 0.28f + 0.12f * pulse));
-            graphics.fillEllipse(centre.x - outerRadius,
-                                 centre.y - outerRadius,
-                                 outerRadius * 2.0f,
-                                 outerRadius * 2.0f);
-            graphics.setColour(domainColour.withAlpha(compatibleHovered ? 1.0f : 0.90f));
-            graphics.drawEllipse(centre.x - outerRadius,
-                                 centre.y - outerRadius,
-                                 outerRadius * 2.0f,
-                                 outerRadius * 2.0f,
-                                 compatibleHovered ? 2.2f : 1.65f);
-            const auto innerHaloRadius = compatibleHovered ? 13.8f : 13.2f;
-            graphics.setColour(nearBlack.withAlpha(compatibleHovered ? 0.80f : 0.58f));
-            graphics.drawEllipse(centre.x - innerHaloRadius,
-                                 centre.y - innerHaloRadius,
-                                 innerHaloRadius * 2.0f,
-                                 innerHaloRadius * 2.0f,
-                                 1.0f);
+            const auto ringRadius = 13.5f;
+            graphics.setColour(domainColour.withAlpha(compatibleHovered ? 1.0f : 0.85f));
+            graphics.drawEllipse(centre.x - ringRadius,
+                                 centre.y - ringRadius,
+                                 ringRadius * 2.0f,
+                                 ringRadius * 2.0f,
+                                 compatibleHovered ? 1.9f : 1.5f);
         }
 
         if (armed)
         {
-            graphics.setColour(domainColour.withAlpha(0.18f));
-            graphics.fillEllipse(centre.x - 15.2f, centre.y - 15.2f, 30.4f, 30.4f);
             graphics.setColour(nearBlack);
-            graphics.drawEllipse(centre.x - 15.0f, centre.y - 15.0f, 30.0f, 30.0f, 1.25f);
-            graphics.setColour(domainColour);
-            graphics.drawEllipse(centre.x - 13.2f, centre.y - 13.2f, 26.4f, 26.4f, 2.2f);
-
-            for (int tick = 0; tick < 4; ++tick)
-            {
-                const auto angle = static_cast<float>(tick) * juce::MathConstants<float>::halfPi;
-                const auto direction = juce::Point<float> { std::sin(angle), -std::cos(angle) };
-                graphics.setColour(nearBlack);
-                graphics.drawLine({ centre + direction * 15.8f,
-                                    centre + direction * 18.4f },
-                                  1.4f);
-            }
+            graphics.drawEllipse(centre.x - 13.0f, centre.y - 13.0f, 26.0f, 26.0f, 1.4f);
         }
 
         // Flat nickel-and-ink socket construction, matching the manual-style
@@ -367,7 +310,7 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
     setOpaque(true);
     setWantsKeyboardFocus(true);
     setResizable(true, true);
-    setResizeLimits(1260, 820, 1960, 1260);
+    setResizeLimits(1120, 720, 1960, 1260);
     if (auto* constrainer = getConstrainer())
         constrainer->setFixedAspectRatio(14.0 / 9.0);
 
@@ -425,7 +368,7 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
             presetIsFavourite = false;
             favouritePresetButton.setButtonText("☆ FAVOURITE");
             refreshPatchEditor();
-            setPatchStatus("Preset loaded. Drag a socket, or click two glowing-compatible sockets.");
+            setPatchStatus("Preset loaded. Drag a socket, or click two highlighted compatible sockets.");
         }
     };
     addAndMakeVisible(presetBrowser);
@@ -596,7 +539,7 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
     configurePatchLabel(patchAmountLabel, "DEPTH");
     configurePatchLabel(patchModeLabel, "BEHAVIOUR");
 
-    patchStatusLabel.setText("Drag a socket, or click one then click a glowing partner.",
+    patchStatusLabel.setText("Drag a socket, or click one then click a highlighted partner.",
                              juce::dontSendNotification);
     patchStatusLabel.setFont(designLookAndFeel.instrumentFont(
         9.0f, DesignLookAndFeel::TextWeight::regular));
@@ -784,7 +727,7 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
 
     refreshPatchEditor();
     lastPatchSignature = calculatePatchSignature();
-    setSize(1400, 900);
+    setSize(1218, 783);
     lastAnimationTimeMs = juce::Time::getMillisecondCounterHiRes();
     startTimerHz(30);
 }
@@ -1152,7 +1095,7 @@ void PluginEditor::layoutPatchBay(juce::Rectangle<int> bounds)
     }
 
     inner.removeFromLeft(9);
-    auto inspector = inner.removeFromRight(352);
+    auto inspector = inner.removeFromRight(juce::jmin(352, inner.getWidth() * 3 / 10));
     inner.removeFromRight(9);
     patchCanvasBounds = inner;
     layoutPatchJacks(patchCanvasBounds);
@@ -1341,7 +1284,7 @@ void PluginEditor::handlePatchJackClick(PatchPortId port)
         const auto partner = descriptor != nullptr
                                  && descriptor->direction == PatchPortDirection::destination
                                ? "source" : "destination";
-        setPatchStatus(shortPatchPortName(port) + " armed — click a glowing " + partner
+        setPatchStatus(shortPatchPortName(port) + " armed — click a highlighted " + partner
                            + " socket, or click this socket again to cancel.");
         refreshPatchVisuals();
         return;
@@ -1364,7 +1307,7 @@ void PluginEditor::handlePatchJackClick(PatchPortId port)
         armedPatchPort = port;
         const auto partner = secondDescriptor->direction == PatchPortDirection::source
                                ? "destination" : "source";
-        setPatchStatus(shortPatchPortName(port) + " armed instead — click a glowing " + partner
+        setPatchStatus(shortPatchPortName(port) + " armed instead — click a highlighted " + partner
                            + " socket, or click again to cancel.");
         refreshPatchVisuals();
         return;
@@ -1382,7 +1325,7 @@ void PluginEditor::handlePatchJackClick(PatchPortId port)
     if (validity != PatchConnectionValidity::valid)
     {
         setPatchStatus(patchValidityMessage(validity) + " " + shortPatchPortName(first)
-                           + " remains armed; choose a glowing socket.",
+                           + " remains armed; choose a highlighted socket.",
                        true);
         refreshPatchVisuals();
         return;
@@ -1401,7 +1344,7 @@ void PluginEditor::beginPatchDrag(PatchPortId port, juce::Point<float> editorPos
     hoveredPatchPort.reset();
     dragPosition = editorPosition;
     setPatchStatus("Dragging " + shortPatchPortName(port)
-                       + " — release on a glowing compatible socket.");
+                       + " — release on a highlighted compatible socket.");
     refreshPatchVisuals();
 }
 
@@ -1446,7 +1389,7 @@ void PluginEditor::endPatchDrag(juce::Point<float> editorPosition,
     if (target.has_value() && *target != first)
         createPatchCable(first, *target);
     else
-        setPatchStatus("No compatible socket detected. Cable cancelled; try a glowing socket.");
+        setPatchStatus("No compatible socket detected. Cable cancelled; try a highlighted socket.");
 
     draggedPatchPort.reset();
     hoveredPatchPort.reset();
@@ -1612,32 +1555,6 @@ void PluginEditor::paintPatchCables(juce::Graphics& graphics) const
                                                  juce::PathStrokeType::curved,
                                                  juce::PathStrokeType::rounded));
 
-        if (selected && motionLevel == ui_motion::Level::full)
-        {
-            const auto length = path.getLength();
-            if (length > 18.0f)
-            {
-                const auto sample = ui_motion::sampleCable(index, animationSeconds, motionLevel);
-                const auto centreDistance = 8.0f + sample.highlightPhase * (length - 16.0f);
-                const auto startPoint = path.getPointAlongPath(
-                    juce::jlimit(0.0f, length, centreDistance - 5.5f));
-                const auto endPoint = path.getPointAlongPath(
-                    juce::jlimit(0.0f, length, centreDistance + 5.5f));
-                juce::Path registrationDash;
-                registrationDash.startNewSubPath(startPoint);
-                registrationDash.lineTo(endPoint);
-                graphics.setColour(juce::Colours::black.withAlpha(0.34f));
-                graphics.strokePath(registrationDash,
-                                    juce::PathStrokeType(3.0f,
-                                                         juce::PathStrokeType::curved,
-                                                         juce::PathStrokeType::rounded));
-                graphics.setColour(ivory.withAlpha(0.92f));
-                graphics.strokePath(registrationDash,
-                                    juce::PathStrokeType(1.35f,
-                                                         juce::PathStrokeType::curved,
-                                                         juce::PathStrokeType::rounded));
-            }
-        }
     }
 
     if (draggedPatchPort.has_value())
@@ -1974,7 +1891,6 @@ void PluginEditor::setMotionLevel(ui_motion::Level level, bool persist)
     if (motionLevel == ui_motion::Level::off)
     {
         cableSettleLife.fill(0.0f);
-        socketBloomLife.fill(0.0f);
         for (auto& trace : cableReleaseTraces)
             trace.life = 0.0f;
     }
@@ -2098,8 +2014,6 @@ void PluginEditor::capturePatchTransitions()
             && (! previous.active || routeChanged))
         {
             cableSettleLife[arrayIndex] = 1.0f;
-            socketBloomLife[static_cast<size_t>(current.source)] = 1.0f;
-            socketBloomLife[static_cast<size_t>(current.destination)] = 1.0f;
         }
     }
     lastVisualPatchSlots = currentSlots;
@@ -2198,7 +2112,6 @@ void PluginEditor::timerCallback()
     }
 
     auto cableTransientActive = false;
-    auto socketTransientActive = false;
     for (auto& life : cableSettleLife)
     {
         life = juce::jmax(0.0f, life - deltaSeconds / 0.38f);
@@ -2208,11 +2121,6 @@ void PluginEditor::timerCallback()
     {
         trace.life = juce::jmax(0.0f, trace.life - deltaSeconds / 0.20f);
         cableTransientActive = cableTransientActive || trace.life > 0.001f;
-    }
-    for (auto& life : socketBloomLife)
-    {
-        life = juce::jmax(0.0f, life - deltaSeconds / 0.36f);
-        socketTransientActive = socketTransientActive || life > 0.001f;
     }
 
     updateComponentMotion(deltaSeconds);
@@ -2226,8 +2134,12 @@ void PluginEditor::timerCallback()
 
     patchUndoButton.setEnabled(processor.canUndoPatchEdit());
     patchRedoButton.setEnabled(processor.canRedoPatchEdit());
-    if (armedPatchPort.has_value() || draggedPatchPort.has_value() || socketTransientActive)
+    // Jack highlights are static now; repaint only when the armed/dragged/hover
+    // state actually changes rather than every animation frame.
+    const auto jackHighlightState = std::make_tuple(armedPatchPort, draggedPatchPort, hoveredPatchPort);
+    if (jackHighlightState != lastJackHighlightState)
     {
+        lastJackHighlightState = jackHighlightState;
         for (auto& jack : patchJacks)
             if (jack != nullptr)
                 jack->repaint();

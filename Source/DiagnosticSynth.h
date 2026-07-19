@@ -3,6 +3,9 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 
+#include "AnalogADSR.h"
+#include "LadderFilter.h"
+
 #include <array>
 #include <limits>
 #include <memory>
@@ -14,6 +17,12 @@ enum class OscillatorWaveform : int
     triangle,
     saw,
     pulse
+};
+
+enum class FilterModel : int
+{
+    ladder,
+    svf
 };
 
 enum class VoicePlayMode : int
@@ -58,6 +67,7 @@ struct DryVoiceSettings
     float filterCutoffHz = 6500.0f;
     float highPassCutoffHz = 20.0f;
     float filterResonance = 0.05f;
+    FilterModel filterModel = FilterModel::ladder;
     FilterRoutingMode filterRouting = FilterRoutingMode::serial;
     float filterFeedback = 0.0f;
     float filterEnvelopeAmount = 0.35f;
@@ -122,6 +132,8 @@ struct DryVoiceSettings
     VoicePlayMode voicePlayMode = VoicePlayMode::poly;
     float voiceGlideSeconds = 0.0f;
     float voiceOutputGain = 1.0f;
+    int unisonVoiceCount = 6;
+    float unisonDetuneCents = 10.0f;
 };
 
 class MonophonicSound final : public juce::SynthesiserSound
@@ -163,6 +175,17 @@ private:
                      float shape,
                      float& sample) noexcept;
         void reset() noexcept { phase = 0.0; }
+        void setPhase(double newPhase) noexcept
+        {
+            phase = juce::jlimit(0.0, 0.999999, newPhase);
+        }
+        // Fractional-accurate hard-sync reset: lands the phase at the exact
+        // sub-sample position of the master oscillator's wrap.
+        void syncReset(double wrapFraction, double frequencyHz, double sampleRate) noexcept
+        {
+            const auto increment = juce::jlimit(0.0, 0.49, frequencyHz / sampleRate);
+            setPhase(juce::jlimit(0.0, 1.0, wrapFraction) * increment);
+        }
         double getPhase() const noexcept { return phase; }
 
     private:
@@ -208,21 +231,31 @@ private:
     };
 
     void updateEnvelopeParameters();
-    double getOscillatorFrequency(double midiPitch, float octave, float semitone, float fineCents) const;
+    double getOscillatorFrequency(double midiPitch,
+                                  float octave,
+                                  float semitone,
+                                  float fineCents,
+                                  float extraCents = 0.0f) const;
     void setPitchTarget(int midiNoteNumber, float velocity, int currentPitchWheelPosition);
     float nextNoise() noexcept;
 
     DryVoiceSettings settings;
-    juce::ADSR ampEnvelope;
-    juce::ADSR filterEnvelope;
+    AnalogADSR ampEnvelope;
+    AnalogADSR filterEnvelope;
     LoopableAdEnvelope auxEnvelope;
     juce::dsp::StateVariableTPTFilter<float> lowPassFilter;
     juce::dsp::StateVariableTPTFilter<float> highPassFilter;
+    LadderFilter ladderFilter;
     OneSampleFeedback filterFeedback;
     Oscillator oscillator1;
     Oscillator oscillator2;
+    double subPhase = 0.0;
     float noteLevel = 0.0f;
     float currentDriftCents = 0.0f;
+    float drift1State = 0.0f;
+    float drift2State = 0.0f;
+    float driftCoefficient = 0.0f;
+    float driftNormaliser = 0.0f;
     int midiNote = 69;
     int pitchWheel = 8192;
     int voiceIndex = 0;

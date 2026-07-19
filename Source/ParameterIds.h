@@ -52,6 +52,7 @@ inline constexpr auto drive = "mixer.drive";
 inline constexpr auto filterCutoffHz = "filter.cutoffHz";
 inline constexpr auto highPassCutoffHz = "filter.highPassCutoffHz";
 inline constexpr auto filterResonance = "filter.resonance";
+inline constexpr auto filterModel = "filter.model";
 inline constexpr auto filterRouting = "filter.routing";
 inline constexpr auto filterFeedback = "filter.feedback";
 inline constexpr auto filterEnvelopeAmount = "filter.envelopeAmount";
@@ -68,6 +69,8 @@ inline constexpr auto ampReleaseSeconds = "amp.releaseSeconds";
 
 inline constexpr auto voicePanSpread = "voice.panSpread";
 inline constexpr auto voiceDriftCents = "voice.driftCents";
+inline constexpr auto unisonVoices = "voice.unisonVoices";
+inline constexpr auto unisonDetuneCents = "voice.unisonDetuneCents";
 inline constexpr auto voicePlayMode = "voice.playMode";
 inline constexpr auto voiceGlideSeconds = "voice.glideSeconds";
 inline constexpr auto voiceLfoRateHz = "mod.voiceLfoRateHz";
@@ -121,7 +124,7 @@ inline constexpr auto reverbTone = "effects.reverb.tone";
 inline constexpr auto outputDrive = "output.drive";
 inline constexpr auto outputCeilingDb = "output.ceilingDb";
 
-inline constexpr int currentStateSchemaVersion = 4;
+inline constexpr int currentStateSchemaVersion = 5;
 inline constexpr int outputGainVersionHint = 1;
 
 inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
@@ -131,7 +134,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         juce::ParameterID { outputGainDb, outputGainVersionHint },
         "Output Gain",
         juce::NormalisableRange<float> { -60.0f, 0.0f, 0.01f },
-        -18.0f,
+        -6.0f,
         juce::AudioParameterFloatAttributes().withLabel("dB")));
 
     const auto waveformChoices = juce::StringArray { "Triangle", "Saw", "Pulse" };
@@ -190,6 +193,11 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
              "Hz");
     addFloat(filterResonance, "Filter Resonance", { 0.0f, 0.95f, 0.001f }, 0.05f);
     layout.add(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { filterModel, 1 },
+        "Filter Model",
+        juce::StringArray { "Ladder 24dB", "SVF 12dB" },
+        0));
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID { filterRouting, 1 },
         "Filter Routing",
         juce::StringArray { "Serial", "Reverse Serial", "Parallel" },
@@ -220,6 +228,8 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         juce::StringArray { "Poly", "Mono", "Legato", "Unison" },
         0));
     addFloat(voiceGlideSeconds, "Glide", { 0.0f, 2.0f, 0.001f }, 0.0f, "s");
+    addFloat(unisonVoices, "Unison Voices", { 2.0f, 6.0f, 1.0f }, 6.0f);
+    addFloat(unisonDetuneCents, "Unison Detune", { 0.0f, 50.0f, 0.1f }, 10.0f, "ct");
     addFloat(voiceLfoRateHz, "Voice LFO Rate", { 0.05f, 30.0f, 0.01f }, 2.0f, "Hz");
     addFloat(voiceLfoPitchSemitones, "Voice LFO Pitch", { -12.0f, 12.0f, 0.001f }, 0.0f, "st");
     addFloat(voiceLfoFilterAmount, "Voice LFO Filter", { -1.0f, 1.0f, 0.001f }, 0.0f);

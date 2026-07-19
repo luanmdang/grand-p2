@@ -2,6 +2,7 @@
 
 #include "DiagnosticSynth.h"
 #include "EffectsProcessor.h"
+#include "FactoryPresets.h"
 #include "ParameterIds.h"
 #include "PatchSlots.h"
 #include "PerformanceTools.h"
@@ -56,7 +57,7 @@ public:
                           float filterLane) noexcept;
     std::array<int, PerformanceTools::notesPerStep> getSequencerStepNotes(int index) const noexcept;
     OutputMeterFrame getOutputMeter() const noexcept;
-    static constexpr int factoryPresetCount = 84;
+    static constexpr int factoryPresetCount = gp2::factoryPresetCount;
     juce::String getFactoryPresetName(int index) const;
     juce::String getFactoryPresetCategory(int index) const;
     bool applyFactoryPreset(int index);
@@ -106,6 +107,7 @@ private:
     std::atomic<float>* filterCutoffHz = nullptr;
     std::atomic<float>* highPassCutoffHz = nullptr;
     std::atomic<float>* filterResonance = nullptr;
+    std::atomic<float>* filterModel = nullptr;
     std::atomic<float>* filterRouting = nullptr;
     std::atomic<float>* filterFeedback = nullptr;
     std::atomic<float>* filterEnvelopeAmount = nullptr;
@@ -120,6 +122,8 @@ private:
     std::atomic<float>* ampReleaseSeconds = nullptr;
     std::atomic<float>* voicePanSpread = nullptr;
     std::atomic<float>* voiceDriftCents = nullptr;
+    std::atomic<float>* unisonVoices = nullptr;
+    std::atomic<float>* unisonDetuneCents = nullptr;
     std::atomic<float>* voicePlayMode = nullptr;
     std::atomic<float>* voiceGlideSeconds = nullptr;
     std::atomic<float>* voiceLfoRateHz = nullptr;

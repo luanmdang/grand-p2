@@ -198,15 +198,32 @@ void MonophonicVoice::startNote(int midiNoteNumber,
                                 juce::SynthesiserSound*,
                                 int currentPitchWheelPosition)
 {
+    // A voice that is still sounding is being stolen or retriggered: keep the
+    // oscillator phases and filter state running so the transition cannot
+    // click, and let the envelopes re-attack from their current level.
+    const auto wasActive = ampEnvelope.isActive();
     setPitchTarget(midiNoteNumber, velocity, currentPitchWheelPosition);
-    oscillator1.reset();
-    oscillator2.reset();
-    lastOscillator2Sample = 0.0f;
-    voiceLfoPhase = 0.0;
-    lowPassFilter.reset();
-    highPassFilter.reset();
-    filterFeedback.reset();
-    lastOscillator2Sample = 0.0f;
+
+    if (! wasActive)
+    {
+        // Randomised start phases keep simultaneous chord onsets from
+        // phase-aligning into one summed spike, and mimic the free-running
+        // oscillators of a hardware analog polysynth.
+        const auto phase1 = static_cast<double>(nextNoise()) * 0.5 + 0.5;
+        const auto phase2 = static_cast<double>(nextNoise()) * 0.5 + 0.5;
+        oscillator1.setPhase(phase1);
+        oscillator2.setPhase(phase2);
+        subPhase = phase1 * 0.5;
+        lastOscillator2Sample = 0.0f;
+        voiceLfoPhase = 0.0;
+        lowPassFilter.reset();
+        highPassFilter.reset();
+        ladderFilter.reset();
+        filterFeedback.reset();
+        drift1State = 0.0f;
+        drift2State = 0.0f;
+    }
+
     ampEnvelope.noteOn();
     filterEnvelope.noteOn();
     auxEnvelope.noteOn();
@@ -234,6 +251,7 @@ void MonophonicVoice::stopNote(float, bool allowTailOff)
     auxEnvelope.reset();
     lowPassFilter.reset();
     highPassFilter.reset();
+    ladderFilter.reset();
     filterFeedback.reset();
     clearCurrentNote();
 }
@@ -265,7 +283,13 @@ void MonophonicVoice::setCurrentPlaybackSampleRate(double newRate)
     highPassFilter.prepare({ newRate, 1, 2 });
     highPassFilter.setType(juce::dsp::StateVariableTPTFilterType::highpass);
     highPassFilter.reset();
+    ladderFilter.prepare(newRate);
     filterFeedback.reset();
+    // Slow random-walk drift: one-pole filtered noise at ~0.4 Hz, normalised
+    // so the walk keeps roughly the amplitude of the raw noise source.
+    driftCoefficient = static_cast<float>(
+        1.0 - std::exp(-juce::MathConstants<double>::twoPi * 0.4 / newRate));
+    driftNormaliser = std::sqrt(2.0f / juce::jmax(1.0e-6f, driftCoefficient));
 }
 
 void MonophonicVoice::setSettings(const DryVoiceSettings& newSettings)
@@ -298,7 +322,16 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
     const auto driveNormaliser = 1.0f / std::tanh(drive);
     const auto keyTrackingOctaves = settings.filterKeyTracking
                                     * static_cast<float>(midiNote - 60) / 12.0f;
-    const auto resonance = juce::jmap(settings.filterResonance, 1.0f, 0.12f);
+    const auto svfResonance = juce::jmap(settings.filterResonance, 1.0f, 0.12f);
+    const auto ladderResonance = settings.filterResonance * 1.1f;
+    const auto useLadder = settings.filterModel == FilterModel::ladder;
+    static constexpr std::array<float, 6> unisonFan { -1.0f, 1.0f, -0.62f, 0.62f, -0.25f, 0.25f };
+    const auto unisonOffsetCents = settings.voicePlayMode == VoicePlayMode::unison
+                                       ? unisonFan[static_cast<size_t>(voiceIndex)
+                                                   % unisonFan.size()]
+                                             * settings.unisonDetuneCents
+                                       : 0.0f;
+    const auto driftLimit = 2.0f * juce::jmax(0.0f, settings.voiceDriftCents);
     const auto pan = juce::jlimit(-1.0f,
                                   1.0f,
                                   (static_cast<float>(voiceIndex) / 5.0f * 2.0f - 1.0f)
@@ -306,7 +339,7 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
     const auto leftGain = std::sqrt(0.5f * (1.0f - pan));
     const auto rightGain = std::sqrt(0.5f * (1.0f + pan));
 
-    lowPassFilter.setResonance(resonance);
+    lowPassFilter.setResonance(svfResonance);
     highPassFilter.setResonance(0.7f);
 
     for (int sampleOffset = 0; sampleOffset < numSamples; ++sampleOffset)
@@ -370,6 +403,18 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
                 + auxEnvelopeValue * settings.patchAuxiliaryEnvelopeShape
                 + voiceLfo * settings.patchVoiceLfoShape + globalLfo * settings.patchGlobalLfoShape);
         voiceLfoPhase = std::fmod(voiceLfoPhase + settings.voiceLfoRateHz / getSampleRate(), 1.0);
+        // Continuous per-oscillator drift: independent slow random walks make
+        // the two oscillators beat against each other like free-running VCOs.
+        drift1State += driftCoefficient * (nextNoise() - drift1State);
+        drift2State += driftCoefficient * (nextNoise() - drift2State);
+        const auto drift1Cents = juce::jlimit(-driftLimit,
+                                              driftLimit,
+                                              drift1State * driftNormaliser
+                                                  * settings.voiceDriftCents);
+        const auto drift2Cents = juce::jlimit(-driftLimit,
+                                              driftLimit,
+                                              drift2State * driftNormaliser
+                                                  * settings.voiceDriftCents);
         const auto currentMidiPitch = midiPitch.getNextValue();
         lastMidiPitch = currentMidiPitch;
         hasLastMidiPitch = true;
@@ -385,14 +430,16 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
                                                                       + settings.sequencerPitchSemitones,
                                                                   settings.osc1Octave,
                                                                   settings.osc1Semitone,
-                                                                  settings.osc1FineCents);
+                                                                  settings.osc1FineCents,
+                                                                  drift1Cents + unisonOffsetCents);
         const auto oscillator2Frequency = settings.osc2LowFrequency
                                               ? static_cast<double>(settings.osc2LowFrequencyRateHz)
                                               : getOscillatorFrequency(currentMidiPitch + voiceLfoPitch
                                                                            + globalLfoPitch + auxEnvelopePitch,
                                                                        settings.osc2Octave,
                                                                        settings.osc2Semitone,
-                                                                       settings.osc2FineCents);
+                                                                       settings.osc2FineCents,
+                                                                       drift2Cents + unisonOffsetCents);
         float oscillator1Sample = 0.0f;
         const auto oscillator1Wrapped = oscillator1.advance(
             oscillator1Frequency,
@@ -403,7 +450,17 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
             oscillator1Sample);
 
         if (settings.osc2HardSync && oscillator1Wrapped)
-            oscillator2.reset();
+        {
+            // Reset to the exact sub-sample wrap position of the master
+            // oscillator so the sync pitch stays jitter-free.
+            const auto increment1 = juce::jlimit(0.0,
+                                                 0.49,
+                                                 oscillator1Frequency / getSampleRate());
+            const auto wrapFraction = increment1 > 0.0
+                                          ? oscillator1.getPhase() / increment1
+                                          : 0.0;
+            oscillator2.syncReset(wrapFraction, oscillator2Frequency, getSampleRate());
+        }
 
         float oscillator2Sample = 0.0f;
         oscillator2.advance(oscillator2Frequency,
@@ -414,11 +471,25 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
                             oscillator2Sample);
         lastOscillator2Sample = oscillator2Sample;
 
-        const auto subSample = oscillator1.getPhase() < 0.5 ? 1.0f : -1.0f;
+        // Band-limited sub oscillator: a polyBLEP square one octave below
+        // oscillator 1, phase-locked like an analog divide-down sub.
+        const auto subIncrement = juce::jlimit(0.0,
+                                               0.49,
+                                               oscillator1Frequency * 0.5 / getSampleRate());
+        auto subSample = subPhase < 0.5 ? 1.0f : -1.0f;
+        subSample += polyBlep(subPhase, subIncrement);
+        subSample -= polyBlep(std::fmod(subPhase + 0.5, 1.0), subIncrement);
+        subPhase += subIncrement;
+
+        if (subPhase >= 1.0)
+            subPhase -= 1.0;
+
         const auto mixedSample = oscillator1Sample * oscillator1Gain
                                  + oscillator2Sample * oscillator2Gain + subSample * subGain
                                  + nextNoise() * noiseGain;
-        const auto drivenSample = std::tanh(mixedSample * drive) * driveNormaliser;
+        const auto drivenSample = useLadder
+                                      ? mixedSample
+                                      : std::tanh(mixedSample * drive) * driveNormaliser;
         auto filterEnvelopeAmount = settings.filterEnvelopeAmount
                                     + settings.filterEnvelopeCutoffAdditiveAmount;
 
@@ -486,8 +557,23 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
                                * ampEnvelope.getNextSample();
         const auto outputSample = drivenSample * ampSample;
 
-        lowPassFilter.setCutoffFrequency(cutoff);
+        if (! useLadder)
+            lowPassFilter.setCutoffFrequency(cutoff);
+
         highPassFilter.setCutoffFrequency(highPassCutoff);
+
+        // The ladder applies the mixer drive internally at 2x, so its input is
+        // the undriven mix; the SVF keeps the legacy pre-driven signal.
+        const auto processLowPass = [this, useLadder, cutoff, ladderResonance, drive](
+                                        int channel, float input)
+        {
+            return useLadder ? ladderFilter.processSample(channel,
+                                                          input,
+                                                          cutoff,
+                                                          ladderResonance,
+                                                          drive)
+                             : lowPassFilter.processSample(channel, input);
+        };
 
         for (int channel = 0; channel < outputBuffer.getNumChannels(); ++channel)
         {
@@ -500,19 +586,20 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
             switch (settings.filterRouting)
             {
                 case FilterRoutingMode::serial:
-                    lowPassedSample = lowPassFilter.processSample(channel, filterInput);
+                    lowPassedSample = processLowPass(channel, filterInput);
                     highPassedSample = highPassFilter.processSample(channel, lowPassedSample);
                     break;
 
                 case FilterRoutingMode::reverseSerial:
                     highPassedSample = highPassFilter.processSample(channel, filterInput);
-                    lowPassedSample = lowPassFilter.processSample(
-                        channel, std::tanh(highPassedSample * 1.25f));
+                    lowPassedSample = processLowPass(
+                        channel,
+                        useLadder ? highPassedSample : std::tanh(highPassedSample * 1.25f));
                     highPassedSample = lowPassedSample;
                     break;
 
                 case FilterRoutingMode::parallel:
-                    lowPassedSample = lowPassFilter.processSample(channel, filterInput);
+                    lowPassedSample = processLowPass(channel, filterInput);
                     highPassedSample = highPassFilter.processSample(channel, filterInput);
                     highPassedSample = 0.5f * (lowPassedSample + highPassedSample);
                     break;
@@ -530,6 +617,7 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
     {
         lowPassFilter.reset();
         highPassFilter.reset();
+        ladderFilter.reset();
         filterFeedback.reset();
         clearCurrentNote();
     }
@@ -537,8 +625,14 @@ void MonophonicVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
 
 void MonophonicVoice::updateEnvelopeParameters()
 {
-    ampEnvelope.setParameters(settings.ampEnvelope);
-    filterEnvelope.setParameters(settings.filterEnvelope);
+    ampEnvelope.setParameters({ settings.ampEnvelope.attack,
+                                settings.ampEnvelope.decay,
+                                settings.ampEnvelope.sustain,
+                                settings.ampEnvelope.release });
+    filterEnvelope.setParameters({ settings.filterEnvelope.attack,
+                                   settings.filterEnvelope.decay,
+                                   settings.filterEnvelope.sustain,
+                                   settings.filterEnvelope.release });
     auxEnvelope.setParameters(settings.auxEnvelopeAttackSeconds,
                               settings.auxEnvelopeDecaySeconds,
                               settings.auxEnvelopeLoop);
@@ -547,11 +641,13 @@ void MonophonicVoice::updateEnvelopeParameters()
 double MonophonicVoice::getOscillatorFrequency(double midiPitchToUse,
                                                float octave,
                                                float semitone,
-                                               float fineCents) const
+                                               float fineCents,
+                                               float extraCents) const
 {
     const auto pitchWheelSemitones = (static_cast<double>(pitchWheel) - 8192.0) / 8192.0 * 2.0;
     const auto oscillatorMidiPitch = midiPitchToUse + pitchWheelSemitones + octave * 12.0
-                                     + semitone + fineCents / 100.0 + currentDriftCents / 100.0;
+                                     + semitone + fineCents / 100.0 + currentDriftCents / 100.0
+                                     + extraCents / 100.0;
     return 440.0 * std::pow(2.0, (oscillatorMidiPitch - 69.0) / 12.0);
 }
 
@@ -596,6 +692,11 @@ public:
         : voicePool(voicePoolToUse)
     {
         setNoteStealingEnabled(true);
+    }
+
+    void setUnisonVoiceCount(int newCount)
+    {
+        unisonVoiceCount = juce::jlimit(1, static_cast<int>(voicePool.size()), newCount);
     }
 
     void setPlayMode(VoicePlayMode newMode)
@@ -819,8 +920,12 @@ private:
     {
         stopUnison(0.0f, false);
 
-        for (auto* voice : voicePool)
-            startVoice(voice, getSound(0).get(), midiChannel, midiNoteNumber, velocity);
+        for (int index = 0; index < unisonVoiceCount; ++index)
+            startVoice(voicePool[static_cast<size_t>(index)],
+                       getSound(0).get(),
+                       midiChannel,
+                       midiNoteNumber,
+                       velocity);
 
         activeChannel = midiChannel;
         activeNote = midiNoteNumber;
@@ -836,6 +941,7 @@ private:
     }
 
     VoicePlayMode mode = VoicePlayMode::poly;
+    int unisonVoiceCount = 6;
     int activeChannel = 1;
     int activeNote = -1;
     bool activeSustainHold = false;
@@ -869,9 +975,15 @@ void PolyphonicSynth::setSettings(const DryVoiceSettings& newSettings)
 {
     synth->setPlayMode(newSettings.voicePlayMode);
     auto settings = newSettings;
+    settings.unisonVoiceCount = juce::jlimit(1,
+                                             static_cast<int>(voices.size()),
+                                             settings.unisonVoiceCount);
+    synth->setUnisonVoiceCount(settings.unisonVoiceCount);
+    // Every play mode reserves full-polyphony headroom so simultaneous voices
+    // sum toward unity instead of stacking to several times full scale.
     settings.voiceOutputGain = settings.voicePlayMode == VoicePlayMode::unison
-                                  ? 1.0f / std::sqrt(static_cast<float>(voices.size()))
-                                  : 1.0f;
+                                  ? 1.0f / std::sqrt(static_cast<float>(settings.unisonVoiceCount))
+                                  : 1.0f / std::sqrt(static_cast<float>(voices.size()));
 
     for (auto* voice : voices)
         voice->setSettings(settings);

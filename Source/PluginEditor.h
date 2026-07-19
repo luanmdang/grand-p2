@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <tuple>
 #include <vector>
 
 namespace gp2
@@ -195,12 +196,13 @@ private:
     bool hasPatchVisualSnapshot = false;
     std::array<PatchSlot, PatchSlotBank::maximumSlots> lastVisualPatchSlots {};
     std::array<float, PatchSlotBank::maximumSlots> cableSettleLife {};
-    std::array<float, patchPortCount> socketBloomLife {};
     std::array<CableReleaseTrace, PatchSlotBank::maximumSlots> cableReleaseTraces {};
     std::vector<ComponentMotionState> componentMotionStates;
     std::optional<PatchPortId> armedPatchPort;
     std::optional<PatchPortId> draggedPatchPort;
     std::optional<PatchPortId> hoveredPatchPort;
+    std::tuple<std::optional<PatchPortId>, std::optional<PatchPortId>, std::optional<PatchPortId>>
+        lastJackHighlightState;
     juce::Point<float> dragPosition;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginEditor)
