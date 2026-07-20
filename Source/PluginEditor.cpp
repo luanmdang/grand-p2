@@ -1969,9 +1969,9 @@ void PluginEditor::updateComponentMotion(float deltaSeconds)
             || std::abs(oldPress - state.press) > 0.002f
             || std::abs(oldActivation - state.activation) > 0.002f)
         {
-            properties.set("gp2HoverMix", state.hover);
-            properties.set("gp2PressMix", state.press);
-            properties.set("gp2ActivationPulse", state.activation);
+            compProperties.set("gp2HoverMix", state.hover);
+            compProperties.set("gp2PressMix", state.press);
+            compProperties.set("gp2ActivationPulse", state.activation);
             state.component->repaint();
         }
     }
