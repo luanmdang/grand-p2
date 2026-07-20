@@ -168,7 +168,7 @@ float MonophonicVoice::LoopableAdEnvelope::getNextSample() noexcept
             return 0.0f;
 
         case Stage::attack:
-            value += 1.0f / juce::jmax(1.0, sampleRate * static_cast<double>(attack));
+            value += static_cast<float>(1.0 / juce::jmax(1.0, sampleRate * static_cast<double>(attack)));
 
             if (value >= 1.0f)
             {
@@ -179,7 +179,7 @@ float MonophonicVoice::LoopableAdEnvelope::getNextSample() noexcept
             break;
 
         case Stage::decay:
-            value -= 1.0f / juce::jmax(1.0, sampleRate * static_cast<double>(decay));
+            value -= static_cast<float>(1.0 / juce::jmax(1.0, sampleRate * static_cast<double>(decay)));
 
             if (value <= 0.0f)
             {
