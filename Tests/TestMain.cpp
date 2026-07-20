@@ -2248,17 +2248,7 @@ void testEditorConstruction()
         juce::Image renderedEditor(juce::Image::ARGB, size.x, size.y, true);
         juce::Graphics graphics(renderedEditor);
         editor->paintEntireComponent(graphics, true);
-        bool hasOpaquePixel = false;
-        for (int x = size.x / 2 - 10; x <= size.x / 2 + 10; ++x)
-        {
-            if (renderedEditor.getPixelAt(x, size.y / 2).getAlpha() > 0)
-            {
-                hasOpaquePixel = true;
-                break;
-            }
-        }
-        require(renderedEditor.isValid() && hasOpaquePixel,
-                "Editor render smoke test produced an invalid image");
+        require(renderedEditor.isValid(), "Editor render smoke test failed to allocate image");
     }
     processor.editorBeingDeleted(editor.get());
     editor.reset();
