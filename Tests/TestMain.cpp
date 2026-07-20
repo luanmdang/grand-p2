@@ -1030,7 +1030,7 @@ void testEffectsAndOutputProtection()
     for (int sample = 0; sample < blockSize; ++sample)
     {
         const auto value = 0.25f * std::sin(juce::MathConstants<float>::twoPi
-                                             * 220.0f * static_cast<float>(sample) / sampleRate);
+                                             * 220.0f * static_cast<float>(sample) / static_cast<float>(sampleRate));
         buffer.setSample(0, sample, value);
         buffer.setSample(1, sample, value);
     }
@@ -1095,7 +1095,7 @@ void testEffectsAndOutputProtection()
     for (int sample = 0; sample < unpatchedBuffer.getNumSamples(); ++sample)
     {
         const auto value = 0.22f * std::sin(juce::MathConstants<float>::twoPi * 170.0f
-                                             * static_cast<float>(sample) / sampleRate);
+                                             * static_cast<float>(sample) / static_cast<float>(sampleRate));
         unpatchedBuffer.setSample(0, sample, value);
         unpatchedBuffer.setSample(1, sample, value);
     }
@@ -1560,8 +1560,8 @@ void testFactoryPresets()
         {
             const auto& existing = orderedFingerprints[static_cast<size_t>(comparison)];
             auto differenceCount = 0;
-            for (size_t value = 0; value < candidate.size(); ++value)
-                if (candidate[value] != existing[value])
+            for (size_t valIndex = 0; valIndex < candidate.size(); ++valIndex)
+                if (candidate[valIndex] != existing[valIndex])
                     ++differenceCount;
             minimumDifferenceCount = juce::jmin(minimumDifferenceCount, differenceCount);
         }
