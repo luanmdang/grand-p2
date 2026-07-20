@@ -74,8 +74,7 @@ target_compile_definitions(GrandProphet2
     PUBLIC
         JUCE_VST3_CAN_REPLACE_VST2=0)
 
-juce_add_console_app(GrandProphet2Tests
-    PRODUCT_NAME "GRAND P2 Tests")
+juce_add_console_app(GrandProphet2Tests)
 
 target_sources(GrandProphet2Tests
     PRIVATE
@@ -106,8 +105,7 @@ if(APPLE)
         VERBATIM)
 endif()
 
-juce_add_console_app(GrandProphet2Stress
-    PRODUCT_NAME "GRAND P2 Stress")
+juce_add_console_app(GrandProphet2Stress)
 
 target_sources(GrandProphet2Stress
     PRIVATE
