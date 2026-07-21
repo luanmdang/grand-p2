@@ -537,8 +537,8 @@ void PluginProcessor::updateGlobalLfo(DryVoiceSettings& settings, int numSamples
     auto rateHz = static_cast<double>(settings.globalLfoRateHz);
 
     if (globalLfoSync->load() >= 0.5f)
-        if (const auto* playHead = getPlayHead())
-            if (const auto position = playHead->getPosition())
+        if (const auto* currentPlayHead = getPlayHead())
+            if (const auto position = currentPlayHead->getPosition())
                 if (const auto bpm = position->getBpm())
                 {
                     rateHz = *bpm / 60.0;

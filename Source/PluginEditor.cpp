@@ -311,8 +311,8 @@ PluginEditor::PluginEditor(PluginProcessor& processorToUse)
     setWantsKeyboardFocus(true);
     setResizable(true, true);
     setResizeLimits(1120, 720, 1960, 1260);
-    if (auto* constrainer = getConstrainer())
-        constrainer->setFixedAspectRatio(14.0 / 9.0);
+    if (auto* boundsConstrainer = getConstrainer())
+        boundsConstrainer->setFixedAspectRatio(14.0 / 9.0);
 
     chassisImage = juce::ImageCache::getFromMemory(BinaryData::manual_chassis_png,
                                                    BinaryData::manual_chassis_pngSize);
@@ -1960,18 +1960,18 @@ void PluginEditor::updateComponentMotion(float deltaSeconds)
                                ? juce::jmax(0.0f, state.activation - deltaSeconds / 0.32f)
                                : 0.0f;
 
-        auto& properties = state.component->getProperties();
-        const auto oldHover = static_cast<float>(properties.getWithDefault("gp2HoverMix", 0.0));
-        const auto oldPress = static_cast<float>(properties.getWithDefault("gp2PressMix", 0.0));
+        auto& compProperties = state.component->getProperties();
+        const auto oldHover = static_cast<float>(compProperties.getWithDefault("gp2HoverMix", 0.0));
+        const auto oldPress = static_cast<float>(compProperties.getWithDefault("gp2PressMix", 0.0));
         const auto oldActivation = static_cast<float>(
-            properties.getWithDefault("gp2ActivationPulse", 0.0));
+            compProperties.getWithDefault("gp2ActivationPulse", 0.0));
         if (std::abs(oldHover - state.hover) > 0.002f
             || std::abs(oldPress - state.press) > 0.002f
             || std::abs(oldActivation - state.activation) > 0.002f)
         {
-            properties.set("gp2HoverMix", state.hover);
-            properties.set("gp2PressMix", state.press);
-            properties.set("gp2ActivationPulse", state.activation);
+            compProperties.set("gp2HoverMix", state.hover);
+            compProperties.set("gp2PressMix", state.press);
+            compProperties.set("gp2ActivationPulse", state.activation);
             state.component->repaint();
         }
     }

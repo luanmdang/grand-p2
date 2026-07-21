@@ -78,7 +78,7 @@ jobs:
 
       - name: Validate VST3
         shell: pwsh
-        run: .\pluginval\pluginval.exe --strictness-level 5 "build\windows-x64-release\GrandProphet2_artefacts\Release\VST3\Grand Prophet 2.vst3"
+        run: .\pluginval\pluginval.exe --strictness-level 5 "build\windows-x64-release\GrandProphet2_artefacts\Release\VST3\GRAND P2.vst3"
 
       - uses: actions/upload-artifact@v4
         with:
